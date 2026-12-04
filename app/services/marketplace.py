@@ -1,0 +1,403 @@
+"""Marketplace domain logic: vehicle search, seller trust separation, listing moderation."""
+
+from __future__ import annotations
+
+import sqlite3
+from typing import Any
+
+from fastapi import HTTPException, status
+
+from app.db import utc_now_iso
+from app.services.audit import create_notification, record_audit, record_status_change
+from app.services.intelligence import compute_listing_completeness
+
+
+def _get_seller_trust_summary(conn: sqlite3.Connection, seller_id: int, seller_type: str) -> dict[str, Any]:
+    user = conn.execute(
+        "SELECT id, full_name, city, state, is_demo FROM users WHERE id = ?",
+        (seller_id,),
+    ).fetchone()
+    sp = conn.execute("SELECT * FROM seller_profiles WHERE user_id = ?", (seller_id,)).fetchone()
+    dp = conn.execute("SELECT business_name, city, state FROM dealer_profiles WHERE user_id = ?", (seller_id,)).fetchone()
+    badges = [
+        r["badge_type"]
+        for r in conn.execute(
+            """
+            SELECT DISTINCT badge_type
+            FROM verification_records
+            WHERE user_id = ? AND status = 'approved'
+            ORDER BY badge_type
+            """,
+            (seller_id,),
+        ).fetchall()
+    ]
+    rev = conn.execute(
+        "SELECT COUNT(*) AS cnt, COALESCE(AVG(rating), 0) AS avg_r FROM reviews WHERE target_user_id = ?",
+        (seller_id,),
+    ).fetchone()
+    completed_orders = conn.execute(
+        "SELECT COUNT(*) AS cnt FROM orders WHERE seller_id = ? AND order_status IN ('confirmed_simulated', 'completed_simulated')",
+        (seller_id,),
+    ).fetchone()["cnt"]
+
+    return {
+        "seller_id": seller_id,
+        "display_name": dp["business_name"] if (seller_type == "dealer" and dp) else (user["full_name"] if user else "Seller"),
+        "seller_type": seller_type,
+        "city": (dp["city"] if dp else None) or (user["city"] if user else None),
+        "state": (dp["state"] if dp else None) or (user["state"] if user else None),
+        "verified_badges": badges,
+        "reputation": {
+            "rating_avg": round(float(rev["avg_r"]), 2) if rev["cnt"] else (float(sp["rating_avg"]) if sp else 0.0),
+            "review_count": int(rev["cnt"]),
+            "completed_orders": int(completed_orders),
+        },
+        "is_demo": bool(user["is_demo"]) if user else False,
+    }
+
+
+def _enrich_listing(conn: sqlite3.Connection, row: sqlite3.Row, include_private_docs: bool = False) -> dict[str, Any]:
+    data = dict(row)
+    vehicle = dict(conn.execute("SELECT * FROM vehicles WHERE id = ?", (data["vehicle_id"],)).fetchone())
+    media_rows = conn.execute(
+        """
+        SELECT lm.id, lm.file_id, lm.media_role, lm.is_primary, lm.is_private_doc, uf.original_name, uf.mime_type
+        FROM listing_media lm
+        JOIN uploaded_files uf ON uf.id = lm.file_id
+        WHERE lm.listing_id = ?
+        ORDER BY lm.is_primary DESC, lm.sort_order ASC, lm.id ASC
+        """,
+        (data["id"],),
+    ).fetchall()
+
+    gallery = []
+    private_docs = []
+    for m in media_rows:
+        item = {
+            "id": m["id"],
+            "file_id": m["file_id"],
+            "media_role": m["media_role"],
+            "is_primary": bool(m["is_primary"]),
+            "original_name": m["original_name"],
+            "url": f"/api/files/{m['file_id']}",
+        }
+        if m["is_private_doc"]:
+            if include_private_docs:
+                private_docs.append(item)
+        else:
+            gallery.append(item)
+
+    seller_trust = _get_seller_trust_summary(conn, data["seller_id"], data["seller_type"])
+    completeness = compute_listing_completeness(vehicle, data, len(gallery), seller_trust["verified_badges"])
+
+    approved_ppi = conn.execute(
+        """
+        SELECT ib.id AS booking_id, ir.recommendation, ir.report_date, ir.version
+        FROM inspection_bookings ib
+        JOIN inspection_reports ir ON ir.booking_id = ib.id
+        WHERE ib.listing_id = ? AND ir.review_status = 'approved'
+        ORDER BY ir.version DESC LIMIT 1
+        """,
+        (data["id"],),
+    ).fetchone()
+
+    result = {
+        "id": data["id"],
+        "vehicle_id": data["vehicle_id"],
+        "seller_id": data["seller_id"],
+        "seller_type": data["seller_type"],
+        "asking_price": data["asking_price"],
+        "negotiable": bool(data["negotiable"]),
+        "description": data["description"],
+        "document_review_state": data["document_review_state"],
+        "listing_state": data["listing_state"],
+        "featured": bool(data["featured"]),
+        "is_demo": bool(data["is_demo"]),
+        "review_notes": data["review_notes"] if include_private_docs else None,
+        "created_at": data["created_at"],
+        "updated_at": data["updated_at"],
+        "vehicle": vehicle,
+        "gallery": gallery,
+        "seller": seller_trust,
+        "completeness": completeness,
+        "approved_inspection": dict(approved_ppi) if approved_ppi else None,
+    }
+    if include_private_docs:
+        result["private_docs"] = private_docs
+    return result
+
+
+def search_listings(
+    conn: sqlite3.Connection,
+    filters: dict[str, Any],
+    include_all_states: bool = False,
+    seller_id_only: int | None = None,
+) -> dict[str, Any]:
+    clauses = ["1=1"]
+    params: list[Any] = []
+
+    if seller_id_only is not None:
+        clauses.append("vl.seller_id = ?")
+        params.append(seller_id_only)
+    elif not include_all_states:
+        clauses.append("vl.listing_state = 'approved'")
+    elif filters.get("listing_state"):
+        clauses.append("vl.listing_state = ?")
+        params.append(filters["listing_state"])
+
+    if filters.get("category"):
+        clauses.append("v.category = ?")
+        params.append(filters["category"])
+    if filters.get("make"):
+        clauses.append("LOWER(v.make) LIKE ?")
+        params.append(f"%{filters['make'].strip().lower()}%")
+    if filters.get("model"):
+        clauses.append("LOWER(v.model) LIKE ?")
+        params.append(f"%{filters['model'].strip().lower()}%")
+    if filters.get("variant"):
+        clauses.append("LOWER(COALESCE(v.variant, '')) LIKE ?")
+        params.append(f"%{filters['variant'].strip().lower()}%")
+    if filters.get("fuel_type"):
+        clauses.append("LOWER(v.fuel_type) = ?")
+        params.append(filters["fuel_type"].strip().lower())
+    if filters.get("transmission"):
+        clauses.append("LOWER(v.transmission) = ?")
+        params.append(filters["transmission"].strip().lower())
+    if filters.get("location"):
+        loc = f"%{filters['location'].strip().lower()}%"
+        clauses.append("(LOWER(COALESCE(v.city, '')) LIKE ? OR LOWER(COALESCE(v.state, '')) LIKE ?)")
+        params.extend([loc, loc])
+    if filters.get("min_price") is not None:
+        clauses.append("vl.asking_price >= ?")
+        params.append(float(filters["min_price"]))
+    if filters.get("max_price") is not None:
+        clauses.append("vl.asking_price <= ?")
+        params.append(float(filters["max_price"]))
+    if filters.get("min_year") is not None:
+        clauses.append("v.year >= ?")
+        params.append(int(filters["min_year"]))
+    if filters.get("max_year") is not None:
+        clauses.append("v.year <= ?")
+        params.append(int(filters["max_year"]))
+    if filters.get("max_km") is not None:
+        clauses.append("v.odometer_km <= ?")
+        params.append(int(filters["max_km"]))
+    if filters.get("q"):
+        q = f"%{filters['q'].strip().lower()}%"
+        clauses.append(
+            "(LOWER(v.make) LIKE ? OR LOWER(v.model) LIKE ? OR LOWER(COALESCE(v.variant, '')) LIKE ? OR LOWER(vl.description) LIKE ? OR LOWER(COALESCE(v.city, '')) LIKE ?)"
+        )
+        params.extend([q, q, q, q, q])
+
+    where_sql = " AND ".join(clauses)
+    sort_map = {
+        "newest": "vl.featured DESC, vl.created_at DESC",
+        "price_asc": "vl.asking_price ASC",
+        "price_desc": "vl.asking_price DESC",
+        "year_desc": "v.year DESC",
+        "km_asc": "v.odometer_km ASC",
+    }
+    order_by = sort_map.get(filters.get("sort", "newest"), "vl.featured DESC, vl.created_at DESC")
+
+    page = max(1, int(filters.get("page", 1)))
+    page_size = min(50, max(1, int(filters.get("page_size", 12))))
+    offset = (page - 1) * page_size
+
+    total = conn.execute(
+        f"""
+        SELECT COUNT(*) AS cnt
+        FROM vehicle_listings vl
+        JOIN vehicles v ON v.id = vl.vehicle_id
+        WHERE {where_sql}
+        """,
+        params,
+    ).fetchone()["cnt"]
+
+    rows = conn.execute(
+        f"""
+        SELECT vl.*
+        FROM vehicle_listings vl
+        JOIN vehicles v ON v.id = vl.vehicle_id
+        WHERE {where_sql}
+        ORDER BY {order_by}
+        LIMIT ? OFFSET ?
+        """,
+        [*params, page_size, offset],
+    ).fetchall()
+
+    items = [_enrich_listing(conn, r, include_private_docs=include_all_states or seller_id_only is not None) for r in rows]
+    return {"items": items, "total": total, "page": page, "page_size": page_size}
+
+
+def get_listing_detail(conn: sqlite3.Connection, listing_id: int, requester: dict | None) -> dict[str, Any]:
+    row = conn.execute("SELECT * FROM vehicle_listings WHERE id = ?", (listing_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vehicle listing not found.")
+    is_admin = bool(requester and "admin" in requester["roles"])
+    is_owner = bool(requester and requester["id"] == row["seller_id"])
+    if row["listing_state"] != "approved" and not (is_admin or is_owner):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vehicle listing not available.")
+    return _enrich_listing(conn, row, include_private_docs=(is_admin or is_owner))
+
+
+def create_listing(conn: sqlite3.Connection, payload: dict[str, Any], actor: dict) -> dict[str, Any]:
+    roles = set(actor["roles"])
+    is_admin = "admin" in roles
+    if not roles.intersection({"individual_seller", "dealer", "admin"}):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only approved sellers, dealers, or admins can create vehicle listings.",
+        )
+
+    seller_type = "dealer" if "dealer" in roles else "individual_seller"
+    now = utc_now_iso()
+    v_cur = conn.execute(
+        """
+        INSERT INTO vehicles(
+            category, make, model, variant, year, fuel_type, transmission, engine_spec,
+            color, odometer_km, reg_prefix_masked, city, state, is_demo, created_by, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+        """,
+        (
+            payload["category"],
+            payload["make"].strip(),
+            payload["model"].strip(),
+            payload.get("variant"),
+            payload["year"],
+            payload["fuel_type"].strip(),
+            payload["transmission"].strip(),
+            payload.get("engine_spec"),
+            payload.get("color"),
+            payload["odometer_km"],
+            payload.get("reg_prefix_masked"),
+            payload["city"].strip(),
+            payload["state"].strip(),
+            actor["id"],
+            now,
+        ),
+    )
+    vehicle_id = v_cur.lastrowid
+
+    initial_state = "approved" if is_admin else "pending_review"
+    doc_state = "pending_review" if payload.get("private_doc_file_ids") else "not_submitted"
+    l_cur = conn.execute(
+        """
+        INSERT INTO vehicle_listings(
+            vehicle_id, seller_id, seller_type, asking_price, negotiable, description,
+            document_review_state, listing_state, featured, is_demo, reviewed_by, created_at, updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)
+        """,
+        (
+            vehicle_id,
+            actor["id"],
+            seller_type,
+            payload["asking_price"],
+            1 if payload.get("negotiable", True) else 0,
+            payload["description"].strip(),
+            doc_state,
+            initial_state,
+            actor["id"] if is_admin else None,
+            now,
+            now,
+        ),
+    )
+    listing_id = l_cur.lastrowid
+
+    for idx, fid in enumerate(payload.get("gallery_file_ids", [])):
+        f = conn.execute("SELECT id, owner_id FROM uploaded_files WHERE id = ?", (fid,)).fetchone()
+        if not f or (f["owner_id"] != actor["id"] and not is_admin):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Unauthorized gallery file {fid}.")
+        conn.execute(
+            """
+            INSERT INTO listing_media(listing_id, file_id, media_role, is_primary, is_private_doc, sort_order, created_at)
+            VALUES (?, ?, 'gallery', ?, 0, ?, ?)
+            """,
+            (listing_id, fid, 1 if idx == 0 else 0, idx, now),
+        )
+
+    for idx, fid in enumerate(payload.get("private_doc_file_ids", [])):
+        f = conn.execute("SELECT id, owner_id FROM uploaded_files WHERE id = ?", (fid,)).fetchone()
+        if not f or (f["owner_id"] != actor["id"] and not is_admin):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Unauthorized private document file {fid}.")
+        conn.execute("UPDATE uploaded_files SET visibility = 'private_doc' WHERE id = ?", (fid,))
+        conn.execute(
+            """
+            INSERT INTO listing_media(listing_id, file_id, media_role, is_primary, is_private_doc, sort_order, created_at)
+            VALUES (?, ?, 'registration_doc', 0, 1, ?, ?)
+            """,
+            (listing_id, fid, idx, now),
+        )
+
+    record_status_change(conn, "vehicle_listing", listing_id, None, initial_state, actor["id"], "Listing submitted")
+    record_audit(conn, actor["id"], actor["roles"][0], "listing_created", "vehicle_listing", listing_id, {"state": initial_state})
+    row = conn.execute("SELECT * FROM vehicle_listings WHERE id = ?", (listing_id,)).fetchone()
+    return _enrich_listing(conn, row, include_private_docs=True)
+
+
+def moderate_listing(
+    conn: sqlite3.Connection,
+    listing_id: int,
+    new_state: str,
+    actor: dict,
+    document_review_state: str | None = None,
+    featured: bool | None = None,
+    review_notes: str | None = None,
+) -> dict[str, Any]:
+    row = conn.execute("SELECT * FROM vehicle_listings WHERE id = ?", (listing_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Listing not found.")
+
+    is_admin = "admin" in actor["roles"]
+    is_owner = row["seller_id"] == actor["id"]
+
+    if not is_admin:
+        if not is_owner or new_state not in ("paused", "sold", "archived", "pending_review"):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only admins can approve or reject listings.")
+        if document_review_state is not None or featured is not None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only admins can set review state or featured status.")
+
+    now = utc_now_iso()
+    conn.execute(
+        """
+        UPDATE vehicle_listings
+        SET listing_state = ?,
+            document_review_state = COALESCE(?, document_review_state),
+            featured = COALESCE(?, featured),
+            review_notes = COALESCE(?, review_notes),
+            reviewed_by = CASE WHEN ? THEN ? ELSE reviewed_by END,
+            updated_at = ?
+        WHERE id = ?
+        """,
+        (
+            new_state,
+            document_review_state,
+            (1 if featured else 0) if featured is not None else None,
+            review_notes,
+            1 if is_admin else 0,
+            actor["id"],
+            now,
+            listing_id,
+        ),
+    )
+    record_status_change(conn, "vehicle_listing", listing_id, row["listing_state"], new_state, actor["id"], review_notes)
+    record_audit(
+        conn,
+        actor["id"],
+        "admin" if is_admin else "seller",
+        "listing_moderated",
+        "vehicle_listing",
+        listing_id,
+        {"old_state": row["listing_state"], "new_state": new_state, "doc_state": document_review_state},
+    )
+    if is_admin and row["seller_id"] != actor["id"]:
+        create_notification(
+            conn,
+            row["seller_id"],
+            f"Listing #{listing_id} status updated to {new_state}",
+            review_notes or f"Your vehicle listing status is now {new_state}.",
+            f"/listings/{listing_id}",
+        )
+    updated = conn.execute("SELECT * FROM vehicle_listings WHERE id = ?", (listing_id,)).fetchone()
+    return _enrich_listing(conn, updated, include_private_docs=True)
