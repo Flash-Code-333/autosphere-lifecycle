@@ -15,9 +15,12 @@ export async function renderMessages(container) {
   let activeConvId = qs.get("conv") ? Number(qs.get("conv")) : null;
 
   container.innerHTML = `
-    <div class="section-block">
-      <h1 class="h1">Messages &amp; Simulated Masked Calling</h1>
-      <p class="muted">Context-linked messaging for listings, inspections, and spare-part requests.</p>
+    <div class="page-header-editorial">
+      <div>
+        <span class="eyebrow-label"><span class="status-dot"></span> Context-Linked Communication</span>
+        <h1 class="h1" style="margin-top:10px;">Messages &amp; Simulated Masked Calling</h1>
+        <p class="muted">Context-linked messaging for listings, inspections, and spare-part requests without exposing personal phone numbers.</p>
+      </div>
     </div>
     <div class="chat-shell">
       <div class="card">

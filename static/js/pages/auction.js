@@ -39,9 +39,10 @@ export async function renderReverseAuction(container) {
   }
 
   container.innerHTML = `
-    <div class="flex-between section-block">
+    <div class="page-header-editorial">
       <div>
-        <h1 class="h1">Reverse Auction — Request a Part &amp; Compare Seller Quotes</h1>
+        <span class="eyebrow-label"><span class="status-dot"></span> Buyer Requests &amp; Competing Quotes</span>
+        <h1 class="h1" style="margin-top:10px;">Reverse Auction</h1>
         <p class="muted">Buyers submit part requirements; verified parts sellers compete with quotations, warranty, and delivery terms.</p>
       </div>
       <div class="flex-row">

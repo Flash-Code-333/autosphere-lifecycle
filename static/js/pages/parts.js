@@ -26,10 +26,11 @@ export async function renderPartsFinder(container) {
   }
 
   container.innerHTML = `
-    <div class="flex-between section-block">
+    <div class="page-header-editorial">
       <div>
-        <h1 class="h1">Smart Parts Finder &amp; Spare Parts Marketplace</h1>
-        <p class="muted">Auto-filter from My Garage, compare OEM vs Aftermarket vs Used prices, inspect system zones, or check image cues.</p>
+        <span class="eyebrow-label"><span class="status-dot"></span> Compatibility &amp; OEM Fitment</span>
+        <h1 class="h1" style="margin-top:10px;">Smart Parts Finder</h1>
+        <p class="muted">Auto-filter from My Garage, compare OEM vs Aftermarket vs Used prices, inspect system zones, or check assistive image cues.</p>
       </div>
       <a href="/reverse-auction" data-link class="btn btn-primary">Can't find it? Post Reverse Auction Request</a>
     </div>

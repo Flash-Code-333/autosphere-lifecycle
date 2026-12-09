@@ -1,4 +1,4 @@
-"""Smoke tests for HTML/CSS/JS serving, SPA history fallback, API 404 separation, and assistive part image API."""
+"""Smoke tests for React frontend assets, SPA history fallback, API 404 separation, and part image API."""
 
 from __future__ import annotations
 
@@ -19,10 +19,10 @@ class FrontendAndSmokeTests(unittest.TestCase):
         for route in ["/", "/cars", "/bikes", "/vehicle-want", "/inspections", "/garage", "/parts", "/reverse-auction", "/messages", "/account", "/dashboard/admin"]:
             res = client.get(route)
             self.assertEqual(res.status_code, 200, f"Route {route} failed")
-            self.assertIn('/static/js/app.js', res.text)
+            self.assertIn('/static/build/app.js', res.text)
             self.assertEqual(res.headers.get("x-content-type-options"), "nosniff")
 
-        for asset in ["/static/css/tokens.css", "/static/css/base.css", "/static/js/app.js", "/static/js/api.js", "/static/js/components.js"]:
+        for asset in ["/static/build/app.js", "/static/build/app.css", "/static/js/api.js", "/static/js/components.js"]:
             res = client.get(asset)
             self.assertEqual(res.status_code, 200, f"Asset {asset} failed")
 

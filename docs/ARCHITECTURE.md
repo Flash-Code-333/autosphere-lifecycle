@@ -16,5 +16,6 @@
    - `telephony.py`: `TelephonyAdapter` protocol with `SimulatedTelephonyAdapter` (replaceable later with a paid cloud masked-call provider if approved).
    - `payments.py`: `PaymentAdapter` protocol with `SimulatedPaymentAdapter` (replaceable later with a licensed payment gateway if approved).
 4. **Frontend (`static/`)**:
-   - Zero-build-step HTML5 + modular CSS (`tokens.css`, `base.css`, `components.css`, `pages.css`) + ES6 vanilla JS (`api.js`, `components.js`, `app.js`, `pages/*.js`).
-   - All dynamic text passed through `esc()` to protect against XSS.
+   - React application shell and client-side route handling (`react/main.jsx`), bundled with Vite into `static/build/`.
+   - Shared API, UI helpers, and existing feature-page modules (`js/api.js`, `js/components.js`, `js/pages/*.js`) are retained behind the React route host to preserve established interactions while the UI migrates.
+   - Modular CSS (`css/tokens.css`, `css/base.css`, `css/components.css`, `css/pages.css`) is themed by `css/react-theme.css`; legacy page templates continue to escape dynamic values with `esc()`.

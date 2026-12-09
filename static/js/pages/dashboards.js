@@ -18,9 +18,10 @@ export async function renderSellerDashboard(container) {
   }
 
   container.innerHTML = `
-    <div class="flex-between section-block">
+    <div class="page-header-editorial">
       <div>
-        <h1 class="h1">Seller / Dealer Workspace</h1>
+        <span class="eyebrow-label"><span class="status-dot"></span> Vehicle Listing Operations</span>
+        <h1 class="h1" style="margin-top:10px;">Seller / Dealer Workspace</h1>
         <p class="muted">Submit car or bike listings for admin review, attach private ownership docs safely, and manage active listings.</p>
       </div>
       <button type="button" id="btn-new-listing" class="btn btn-primary">+ Submit Vehicle Listing</button>
@@ -143,9 +144,10 @@ export async function renderPartsSellerDashboard(container) {
   }
 
   container.innerHTML = `
-    <div class="flex-between section-block">
+    <div class="page-header-editorial">
       <div>
-        <h1 class="h1">Parts Seller Workspace</h1>
+        <span class="eyebrow-label"><span class="status-dot"></span> Spare Parts Inventory</span>
+        <h1 class="h1" style="margin-top:10px;">Parts Seller Workspace</h1>
         <p class="muted">Publish spare-part inventory with fitment metadata and quote open Reverse Auction buyer requests.</p>
       </div>
       <a href="/reverse-auction" data-link class="btn btn-primary">Open Reverse Auction Quotes</a>
@@ -217,9 +219,10 @@ export async function renderInspectorDashboard(container) {
   }
   const data = await apiRequest("/api/inspections/bookings?scope=assigned");
   container.innerHTML = `
-    <div class="flex-between section-block">
+    <div class="page-header-editorial">
       <div>
-        <h1 class="h1">Inspector &amp; Garage Partner Queue</h1>
+        <span class="eyebrow-label"><span class="status-dot"></span> Inspection &amp; Workshop Queue</span>
+        <h1 class="h1" style="margin-top:10px;">Inspector &amp; Garage Partner Queue</h1>
         <p class="muted">Accept/reject assigned PPI slots, record 12-section checklist findings &amp; photo evidence, or log provider-verified garage service records.</p>
       </div>
       <a href="/inspections" data-link class="btn btn-primary">Open Inspection Workbench</a>
@@ -289,9 +292,12 @@ export async function renderAdminDashboard(container) {
 
   let activeTab = "listings";
   container.innerHTML = `
-    <div class="section-block">
-      <h1 class="h1">Admin Operations &amp; Governance Dashboard</h1>
-      <p class="muted">User/role management, verification approvals, listing moderation, PPI assignment &amp; report review, complaints, configurable commissions, and audit logs.</p>
+    <div class="page-header-editorial">
+      <div>
+        <span class="eyebrow-label"><span class="status-dot"></span> Platform Governance</span>
+        <h1 class="h1" style="margin-top:10px;">Admin Operations Dashboard</h1>
+        <p class="muted">User/role management, verification approvals, listing moderation, PPI assignment &amp; report review, complaints, configurable commissions, and audit logs.</p>
+      </div>
     </div>
     <div id="admin-kpis" class="kpi-grid section-block"><div class="spinner"></div></div>
     <div class="tabs" role="tablist">

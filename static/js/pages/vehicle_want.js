@@ -1,14 +1,17 @@
 import { apiRequest, state, uploadFile } from "../api.js";
-import { esc, formatDate, formatINR, formatKm, renderBadge, renderVehicleCard, showToast } from "../components.js";
+import { esc, formatDate, formatINR, formatKm, renderBadge, renderVehicleCard, showToast, wireFavoriteButtons } from "../components.js";
 
 export async function renderVehicleWant(container) {
   container.innerHTML = `
-    <div class="section-block">
-      <h1 class="h1">Vehicle I Want — External Evaluation</h1>
-      <p class="muted">
-        Found a car or bike offline or on another portal? Enter its details to get an <strong>indicative estimate range</strong>
-        (not a certified valuation), view comparable platform listings, or book an independent PPI/PDI inspection.
-      </p>
+    <div class="page-header-editorial">
+      <div>
+        <span class="eyebrow-label"><span class="status-dot"></span> External Vehicle Evaluation</span>
+        <h1 class="h1" style="margin-top:10px;">Vehicle I Want</h1>
+        <p class="muted">
+          Found a car or bike offline or on another portal? Enter its details to get an <strong>indicative estimate range</strong>
+          (not a certified valuation), view comparable platform listings, or book an independent PPI/PDI inspection.
+        </p>
+      </div>
     </div>
 
     <div class="grid grid-2 section-block">
@@ -181,9 +184,10 @@ export async function renderVehicleWant(container) {
         ${res.similar_listings.length ? `
           <div class="card">
             <h3 class="h3">Similar Platform Listings</h3>
-            <div class="grid grid-2">${res.similar_listings.map(renderVehicleCard).join("")}</div>
+            <div id="vw-similar-grid" class="other-grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));padding-top:72px;">${res.similar_listings.map(renderVehicleCard).join("")}</div>
           </div>` : ""}
       `;
+      wireFavoriteButtons(document.getElementById("vw-similar-grid"));
       document.getElementById("vw-book-ppi-btn").addEventListener("click", async () => {
         try {
           const bk = await apiRequest("/api/inspections/bookings", {

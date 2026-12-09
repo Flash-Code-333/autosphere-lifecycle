@@ -1,6 +1,6 @@
 # AutoSphere — Unified Automotive Marketplace & Vehicle Lifecycle Platform (Academic Prototype)
 
-> **₹0-Cost Academic Prototype** built in **Python (FastAPI + SQLite + ReportLab + Pillow)** and **HTML / CSS / Vanilla ES6 JavaScript**, following [AGENT.md](AGENT.md).
+> **₹0-Cost Academic Prototype** built in **Python (FastAPI + SQLite + ReportLab + Pillow)** and a **React frontend**, following [AGENT.md](AGENT.md).
 
 Supports the complete vehicle lifecycle across **Cars** and **Bikes**:
 
@@ -27,11 +27,16 @@ Supports the complete vehicle lifecycle across **Cars** and **Bikes**:
    ```bash
    pip install -r requirements.txt
    ```
-3. (Optional) Seed clearly labelled demo records (pass a custom password via `--password` or `DEMO_SEED_PASSWORD`):
+3. Build the React frontend:
+   ```bash
+   npm install
+   npm run build
+   ```
+4. (Optional) Seed clearly labelled demo records (pass a custom password via `--password` or `DEMO_SEED_PASSWORD`):
    ```bash
    python3 scripts/seed_demo.py --password "DemoLocalPass!2026"
    ```
-4. Start the FastAPI + static HTML/CSS/JS server:
+5. Start the FastAPI + React static frontend server:
    ```bash
    python3 -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
    ```

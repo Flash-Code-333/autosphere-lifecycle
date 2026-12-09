@@ -25,9 +25,10 @@ export async function renderInspections(container) {
   const isStaff = hasRole("inspector", "garage_partner", "admin");
 
   container.innerHTML = `
-    <div class="flex-between section-block">
+    <div class="page-header-editorial">
       <div>
-        <h1 class="h1">Pre-Purchase Inspections (PPI / PDI)</h1>
+        <span class="eyebrow-label"><span class="status-dot"></span> Verified Diagnostics &amp; Evidence</span>
+        <h1 class="h1" style="margin-top:10px;">Pre-Purchase Inspections (PPI / PDI)</h1>
         <p class="muted">12-section component checklist, photo evidence, repair estimates, and admin-reviewed BUY / NEGOTIATE / AVOID reports.</p>
       </div>
       <div class="flex-row">

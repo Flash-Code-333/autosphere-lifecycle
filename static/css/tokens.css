@@ -1,50 +1,94 @@
+@font-face {
+  font-family: "Geist";
+  src: url("/static/fonts/Geist-Variable.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root {
-  /* Surface & Ink */
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --surface-alt: #f8fafc;
-  --border: #dce2ea;
-  --border-strong: #cbd5e1;
-  --ink: #0f172a;
-  --ink-muted: #475569;
-  --ink-subtle: #64748b;
+  color-scheme: dark;
 
-  /* Primary & Accents */
-  --primary: #1d4ed8;
-  --primary-hover: #1e40af;
-  --primary-soft: #eff6ff;
-  --primary-border: #bfdbfe;
+  /* 80k Ferr Studio Spacing Scale (8px rhythm) */
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-40: 40px;
+  --space-48: 48px;
+  --space-64: 64px;
+  --space-80: 80px;
 
-  /* Status Palette (always paired with text/icons, never color-only) */
-  --success: #047857;
-  --success-bg: #ecfdf5;
-  --success-border: #a7f3d0;
+  --gutter: clamp(16px, 3.2vw, 48px);
+  --section-gutter: clamp(16px, 5vw, 80px);
+  --column-gap: clamp(24px, 5vw, 80px);
+  --max-width: 1800px;
 
-  --warn: #b45309;
-  --warn-bg: #fffbeb;
-  --warn-border: #fde68a;
+  /* Core 80k Palette */
+  --bg: #171a19;
+  --bg-deep: #101211;
+  --bg-footer: #0b0c0c;
+  --surface: #1b201d;
+  --surface-top: #1f2421;
+  --surface-bottom: #191d1b;
+  --surface-alt: #222724;
+  --surface-hover: #292f2c;
 
-  --danger: #b91c1c;
-  --danger-bg: #fef2f2;
-  --danger-border: #fecaca;
+  --line: rgba(255, 255, 255, 0.14);
+  --line-strong: rgba(255, 255, 255, 0.28);
+  --border: rgba(255, 255, 255, 0.14);
+  --border-strong: rgba(255, 255, 255, 0.28);
 
-  --info: #0369a1;
-  --info-bg: #f0f9ff;
-  --info-border: #bae6fd;
+  --white: #f4f5f2;
+  --ink: #f4f5f2;
+  --ink-muted: #b8bcba;
+  --ink-subtle: #8a908c;
+  --muted: #9ba19d;
 
-  --demo: #6d28d9;
-  --demo-bg: #f5f3ff;
-  --demo-border: #ddd6fe;
+  /* Accent & Primary CTAs (80k monochrome alabaster + chartreuse pinpoint) */
+  --accent: #e7ef98;
+  --accent-ink: #161917;
+  --primary: #f4f5f2;
+  --primary-hover: #ffffff;
+  --primary-ink: #151816;
+  --primary-soft: rgba(255, 255, 255, 0.08);
+  --primary-border: rgba(255, 255, 255, 0.24);
+
+  /* Frosted Glass System */
+  --frost-glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 100%), rgba(16, 20, 18, 0.74);
+  --frost-glass-border: 1px solid rgba(255, 255, 255, 0.18);
+  --frost-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 8px 32px rgba(0, 0, 0, 0.28);
+  --frost-glass-filter: blur(16px) saturate(160%);
+
+  /* Accessible Status Tokens (always paired with explicit text/icons) */
+  --success: #a3d9a5;
+  --success-bg: rgba(34, 84, 52, 0.34);
+  --success-border: rgba(163, 217, 165, 0.36);
+
+  --warn: #e7cf85;
+  --warn-bg: rgba(94, 72, 24, 0.36);
+  --warn-border: rgba(231, 207, 133, 0.36);
+
+  --danger: #f0a89f;
+  --danger-bg: rgba(105, 36, 30, 0.36);
+  --danger-border: rgba(240, 168, 159, 0.36);
+
+  --info: #b8cdd0;
+  --info-bg: rgba(36, 62, 66, 0.36);
+  --info-border: rgba(184, 205, 208, 0.32);
+
+  --demo: #d5c7f7;
+  --demo-bg: rgba(65, 48, 102, 0.38);
+  --demo-border: rgba(213, 199, 247, 0.34);
 
   /* Typography */
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-sans: "Geist", Inter, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Spacing & Radii */
+  /* Radii & Shadows */
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
-  --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
-  --max-width: 1240px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.22);
+  --shadow-md: 0 24px 60px rgba(0, 0, 0, 0.45);
 }

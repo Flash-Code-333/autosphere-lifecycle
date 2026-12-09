@@ -1,0 +1,52 @@
+/* Additional subtle refinements & reduced-motion / scrollbar polish for 80k dark obsidian theme */
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #121513;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.34);
+}
+
+.garage-round {
+  display: inline-grid;
+  place-items: center;
+  align-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: #1a1e1c;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.page-header-editorial {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-24);
+  padding-bottom: var(--space-24);
+  margin-bottom: var(--space-32);
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.page-header-editorial p {
+  max-width: 620px;
+  margin: 8px 0 0;
+}

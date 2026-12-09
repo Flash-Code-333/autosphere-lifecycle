@@ -24,9 +24,10 @@ export async function renderGarage(container) {
   }
 
   container.innerHTML = `
-    <div class="flex-between section-block">
+    <div class="page-header-editorial">
       <div>
-        <h1 class="h1">My Garage</h1>
+        <span class="eyebrow-label"><span class="status-dot"></span> Ownership &amp; Maintenance</span>
+        <h1 class="h1" style="margin-top:10px;">My Garage</h1>
         <p class="muted">Complete ownership dashboard: vehicle health, service history, parts replacements, reminders, expenses &amp; documents.</p>
       </div>
       <button type="button" id="btn-add-garage-vehicle" class="btn btn-primary">+ Add Vehicle to Garage</button>

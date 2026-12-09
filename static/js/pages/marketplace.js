@@ -12,17 +12,19 @@ import {
   renderVehicleCard,
   showToast,
   vehiclePlaceholderSvg,
+  wireFavoriteButtons,
 } from "../components.js";
 
 export async function renderMarketplace(container, category) {
-  const title = category === "bike" ? "Used Bikes & Motorcycles" : "Used Cars Marketplace";
+  const title = category === "bike" ? "Motorcycles & Touring" : "Used Cars Collection";
   const urlParams = new URLSearchParams(window.location.search);
 
   container.innerHTML = `
-    <div class="flex-between section-block">
+    <div class="page-header-editorial">
       <div>
-        <h1 class="h1">${esc(title)}</h1>
-        <p class="muted">Filter by make, model, budget, year, kilometres, fuel, transmission, and location.</p>
+        <span class="eyebrow-label"><span class="status-dot"></span> Verified Marketplace · ${esc(category === "bike" ? "2-Wheelers" : "4-Wheelers")}</span>
+        <h1 class="h1" style="margin-top:10px;">${esc(title)}</h1>
+        <p class="muted">Filter by make, model, budget, year, kilometres, fuel, transmission, and city. Demo records are clearly labelled.</p>
       </div>
       <div class="flex-row">
         <a href="/vehicle-want" data-link class="btn btn-secondary">Found a ${category} elsewhere? Evaluate it</a>
@@ -33,11 +35,11 @@ export async function renderMarketplace(container, category) {
       <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
         <div class="field">
           <label for="f-q">Keyword</label>
-          <input id="f-q" name="q" value="${esc(urlParams.get("q") || "")}" placeholder="e.g. Swift, Classic 350" />
+          <input id="f-q" name="q" value="${esc(urlParams.get("q") || "")}" placeholder="e.g. Swift, BMW, Classic 350" />
         </div>
         <div class="field">
           <label for="f-make">Make</label>
-          <input id="f-make" name="make" value="${esc(urlParams.get("make") || "")}" placeholder="e.g. Hyundai, Honda" />
+          <input id="f-make" name="make" value="${esc(urlParams.get("make") || "")}" placeholder="e.g. Hyundai, Tata" />
         </div>
         <div class="field">
           <label for="f-min-price">Min Price (₹)</label>
@@ -91,13 +93,13 @@ export async function renderMarketplace(container, category) {
           </select>
         </div>
       </div>
-      <div class="flex-row" style="margin-top:12px;">
+      <div class="flex-row" style="margin-top:16px;">
         <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
-        <button type="button" id="reset-filters-btn" class="btn btn-ghost btn-sm">Reset</button>
+        <button type="button" id="reset-filters-btn" class="btn btn-ghost btn-sm">Reset Filters</button>
       </div>
     </form>
 
-    <div id="market-results" class="grid grid-3">
+    <div id="market-results" class="other-grid">
       <div class="state-box"><div class="spinner"></div><p>Loading ${esc(category)}s...</p></div>
     </div>
   `;
@@ -113,12 +115,14 @@ export async function renderMarketplace(container, category) {
     try {
       const data = await apiRequest(`/api/listings?${qs.toString()}`);
       if (!data.items.length) {
-        resEl.innerHTML = renderEmptyState("No matching vehicles found", "Try broadening your price, year, or location filters.");
+        resEl.innerHTML = `<div style="grid-column:1/-1;">${renderEmptyState("No matching vehicles found", "Try broadening your price, year, or location filters.")}</div>`;
         return;
       }
-      resEl.innerHTML = data.items.map(renderVehicleCard).join("");
+      const qVal = String(fd.get("q") || "").trim();
+      resEl.innerHTML = data.items.map((item) => renderVehicleCard(item, { highlightQuery: qVal })).join("");
+      wireFavoriteButtons(resEl);
     } catch (err) {
-      resEl.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+      resEl.innerHTML = `<div class="alert alert-danger" style="grid-column:1/-1;">${esc(err.message)}</div>`;
     }
   };
 
@@ -134,95 +138,154 @@ export async function renderMarketplace(container, category) {
 }
 
 export async function renderListingDetail(container, listingId) {
-  container.innerHTML = `<div class="state-box"><div class="spinner"></div><p>Loading vehicle details...</p></div>`;
+  container.innerHTML = `<div class="state-box"><div class="spinner"></div><p>Loading vehicle showcase...</p></div>`;
   try {
     const data = await apiRequest(`/api/listings/${listingId}`);
     const item = data.listing;
     const v = item.vehicle;
     const fee = v.category === "bike" ? state.publicSettings.inspection_fee_bike : state.publicSettings.inspection_fee_car;
 
-    const galleryHtml = item.gallery && item.gallery.length
-      ? `<div class="grid grid-2">${item.gallery.map((g) => `<img src="${esc(g.url)}" alt="Vehicle photo" style="width:100%;max-height:280px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />`).join("")}</div>`
-      : `<div class="card" style="text-align:center;padding:32px;">${vehiclePlaceholderSvg(v.category)}<p class="small-text muted">No photos uploaded for this listing.</p></div>`;
+    const mainVisual = item.gallery && item.gallery.length
+      ? `<img src="${esc(item.gallery[0].url)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" />`
+      : vehiclePlaceholderSvg(v.category);
+
+    const extraThumbs = item.gallery && item.gallery.length > 1
+      ? `<div class="grid grid-2" style="margin-top:16px;">${item.gallery.slice(1).map((g) => `<img src="${esc(g.url)}" alt="Additional vehicle view" style="width:100%;max-height:200px;object-fit:contain;border-radius:10px;background:#121513;padding:8px;border:1px solid var(--line);" />`).join("")}</div>`
+      : "";
+
+    const sellerInitials = (item.seller?.display_name || "AS")
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0].toUpperCase())
+      .join("");
 
     container.innerHTML = `
-      <div class="flex-between section-block">
-        <div>
-          <a href="/${v.category === "bike" ? "bikes" : "cars"}" data-link class="small-text">← Back to ${v.category === "bike" ? "Bikes" : "Cars"}</a>
-          <h1 class="h1" style="margin-top:4px;">${esc(v.year)} ${esc(v.make)} ${esc(v.model)} ${esc(v.variant || "")}</h1>
-          <div class="flex-row">
-            ${item.is_demo ? renderBadge("DEMO DATA", "demo", "◈") : ""}
-            ${renderBadge(item.listing_state, "info", "•")}
-            ${renderBadge(`Docs: ${item.document_review_state.replaceAll("_", " ")}`, item.document_review_state === "reviewed" ? "success" : "warn", "📄")}
-          </div>
-        </div>
-        <div style="text-align:right;">
-          <div class="price-tag" style="font-size:1.6rem;">${formatINR(item.asking_price)}</div>
-          <span class="small-text muted">${item.negotiable ? "Price negotiable" : "Fixed asking price"}</span>
-        </div>
-      </div>
-
-      <div class="grid grid-2 section-block">
-        <div class="stack">
-          ${galleryHtml}
-          <div class="card">
-            <h2 class="h2">Specifications &amp; Description</h2>
-            <div class="grid grid-2 small-text" style="margin-bottom:10px;">
-              <div><strong>Category:</strong> ${esc(v.category.toUpperCase())}</div>
-              <div><strong>Odometer:</strong> ${formatKm(v.odometer_km)}</div>
-              <div><strong>Fuel:</strong> ${esc(v.fuel_type)}</div>
-              <div><strong>Transmission:</strong> ${esc(v.transmission)}</div>
-              <div><strong>Engine:</strong> ${esc(v.engine_spec || "Not specified")}</div>
-              <div><strong>Reg Prefix:</strong> ${esc(v.reg_prefix_masked || "Hidden/Not provided")}</div>
-              <div><strong>Location:</strong> ${esc(v.city || "")}, ${esc(v.state || "")}</div>
-              <div><strong>Listed on:</strong> ${formatDate(item.created_at)}</div>
-            </div>
-            <p>${esc(item.description)}</p>
-          </div>
-        </div>
-
-        <div class="stack">
-          <div class="card">
-            <h2 class="h2">Seller Verification &amp; Reputation</h2>
-            <p class="small-text muted">Verification badges describe strictly what has been checked — separate from seller reputation.</p>
-            <p><strong>${esc(item.seller.display_name)}</strong> (${esc(item.seller.seller_type.replaceAll("_", " "))}) — ${esc(item.seller.city || "")}</p>
-            <div class="flex-row" style="margin-bottom:10px;">${renderTrustBadges(item.seller.verified_badges)}</div>
-            <p class="small-text">
-              Reputation: <strong>${item.seller.reputation.rating_avg ? item.seller.reputation.rating_avg + " / 5" : "No ratings yet"}</strong>
-              (${item.seller.reputation.review_count} reviews, ${item.seller.reputation.completed_orders} simulated orders)
-            </p>
-            <div class="flex-row" style="margin-top:12px;">
-              <button type="button" id="btn-chat-seller" class="btn btn-secondary">💬 Message Seller</button>
-              <button type="button" id="btn-book-ppi" class="btn btn-primary">🔍 Book PPI Inspection (from ${formatINR(fee)})</button>
+      <section class="top-surface" aria-label="Vehicle Showroom Stage">
+        <div class="showcase-inner">
+          <div class="flex-between">
+            <nav class="breadcrumb-line" aria-label="Breadcrumb">
+              <a href="/" data-link>Home</a>
+              <span>/</span>
+              <a href="/${v.category === "bike" ? "bikes" : "cars"}" data-link>${v.category === "bike" ? "Bikes" : "Cars"}</a>
+              <span>/</span>
+              <span>${esc(v.year)} ${esc(v.make)} ${esc(v.model)}</span>
+            </nav>
+            <div class="flex-row">
+              ${item.is_demo ? renderBadge("DEMO DATA", "demo", "◈") : ""}
+              ${renderBadge(item.listing_state, "info", "•")}
+              ${renderBadge(`Docs: ${item.document_review_state.replaceAll("_", " ")}`, item.document_review_state === "reviewed" ? "success" : "warn", "✓")}
             </div>
           </div>
 
-          <div class="card">
-            <h2 class="h2">Listing Completeness Indicator</h2>
-            <p class="small-text muted">${esc(item.completeness.disclaimer)}</p>
-            <p><strong>Completeness Score:</strong> ${item.completeness.completeness_score} / 100</p>
-            <ul class="small-text muted" style="padding-left:18px;margin:0;">
+          <div class="poster-heading">
+            <span class="eyebrow-label" style="justify-content:center;margin-bottom:10px;">
+              <span class="status-dot"></span> ${esc(v.city || "India")}${v.state ? `, ${esc(v.state)}` : ""} · ${esc(v.color || "Studio Edition")}
+            </span>
+            <small>${esc(v.make)} · ${esc(v.year)}</small>
+            <h1>${esc(v.model)} ${esc(v.variant || "")}</h1>
+          </div>
+
+          <div class="photo-stage-box">
+            ${mainVisual}
+          </div>
+        </div>
+
+        <div class="spec-strip">
+          <div class="spec-strip-cell spec-strip-price">
+            <span class="label">${item.negotiable ? "Asking Price (Negotiable)" : "Fixed Asking Price"}</span>
+            <span class="spec-value">${formatINR(item.asking_price)}</span>
+          </div>
+          <div class="spec-strip-cell">
+            <span class="label">Year</span>
+            <span class="spec-value">${esc(v.year)}</span>
+          </div>
+          <div class="spec-strip-cell">
+            <span class="label">Odometer</span>
+            <span class="spec-value">${formatKm(v.odometer_km)}</span>
+          </div>
+          <div class="spec-strip-cell">
+            <span class="label">Fuel</span>
+            <span class="spec-value">${esc(v.fuel_type)}</span>
+          </div>
+          <div class="spec-strip-cell">
+            <span class="label">Transmission</span>
+            <span class="spec-value">${esc(v.transmission)}</span>
+          </div>
+          <div class="spec-strip-actions">
+            <button type="button" id="btn-book-ppi" class="btn btn-accent btn-sm">Book PPI (${formatINR(fee)})</button>
+            <button type="button" id="btn-chat-seller" class="btn btn-secondary btn-sm">Message Seller</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="spec-cards section-block" aria-label="Technical Details, Inspection, and Seller Trust">
+        <div class="spec-card">
+          <div class="spec-card-head">
+            <span class="spec-num">01</span>
+            <svg class="spec-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6M7 16h8"/></svg>
+          </div>
+          <div>
+            <p class="spec-lead"><strong>Specifications &amp; Vehicle History.</strong> ${esc(item.description)}</p>
+            ${extraThumbs}
+          </div>
+          <dl class="spec-dl">
+            <div><dt>Category</dt><dd>${esc(v.category.toUpperCase())}</dd></div>
+            <div><dt>Engine / Motor</dt><dd>${esc(v.engine_spec || "Not specified")}</dd></div>
+            <div><dt>Exterior Color</dt><dd>${esc(v.color || "Not specified")}</dd></div>
+            <div><dt>Masked Reg Prefix</dt><dd>${esc(v.reg_prefix_masked || "Hidden / Private")}</dd></div>
+            <div><dt>Location</dt><dd>${esc(v.city || "")}${v.state ? `, ${esc(v.state)}` : ""}</dd></div>
+            <div><dt>Listed Date</dt><dd>${formatDate(item.created_at)}</dd></div>
+          </dl>
+        </div>
+
+        <div class="spec-card">
+          <div class="spec-card-head">
+            <span class="spec-num">02</span>
+            <svg class="spec-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+          </div>
+          <div>
+            <p class="spec-lead"><strong>PPI &amp; Listing Completeness.</strong> ${esc(item.completeness.disclaimer)}</p>
+            ${item.approved_inspection ? `
+              <div class="alert ${item.approved_inspection.recommendation === "BUY" ? "alert-success" : "alert-warn"}" style="margin-top:14px;">
+                <strong>Approved PPI Report (v${item.approved_inspection.version})</strong><br/>
+                Verdict: <strong>${esc(item.approved_inspection.recommendation)}</strong> (${esc(item.approved_inspection.report_date)})<br/>
+                <a href="/inspections?booking=${item.approved_inspection.booking_id}" data-link class="btn btn-secondary btn-sm" style="margin-top:10px;">Open Full Report</a>
+              </div>` : ""}
+          </div>
+          <div>
+            <dl class="spec-dl">
+              <div><dt>Completeness Score</dt><dd>${item.completeness.completeness_score} / 100</dd></div>
+            </dl>
+            <ul class="small-text muted" style="padding-left:18px;margin:10px 0 0;">
               ${item.completeness.factors.map((f) => `<li>${esc(f)}</li>`).join("")}
             </ul>
           </div>
+        </div>
 
-          ${item.approved_inspection ? `
-            <div class="alert alert-success">
-              <strong>Approved PPI Report Available (v${item.approved_inspection.version})</strong><br/>
-              Recommendation: <strong>${esc(item.approved_inspection.recommendation)}</strong> (${esc(item.approved_inspection.report_date)})<br/>
-              <a href="/inspections?booking=${item.approved_inspection.booking_id}" data-link class="btn btn-secondary btn-sm" style="margin-top:8px;">Open Inspection Details</a>
-            </div>` : ""}
-
-          <div class="card">
-            <h3 class="h3">Ownership &amp; Parts Actions</h3>
-            <div class="flex-row">
+        <div class="spec-card">
+          <div class="spec-card-head">
+            <span class="spec-num">03</span>
+            <span class="garage-round">${esc(sellerInitials)}</span>
+          </div>
+          <div>
+            <p class="spec-lead"><strong>${esc(item.seller.display_name)}</strong> (${esc(item.seller.seller_type.replaceAll("_", " "))}) — ${esc(item.seller.city || "")}</p>
+            <p class="small-text muted" style="margin-top:8px;">Badges strictly describe checked records — separate from seller reputation.</p>
+            <div class="flex-row" style="margin-top:12px;">${renderTrustBadges(item.seller.verified_badges)}</div>
+          </div>
+          <div>
+            <dl class="spec-dl">
+              <div><dt>Seller Rating</dt><dd>${item.seller.reputation.rating_avg ? `${item.seller.reputation.rating_avg} / 5` : "No ratings yet"}</dd></div>
+              <div><dt>Reviews / Orders</dt><dd>${item.seller.reputation.review_count} reviews · ${item.seller.reputation.completed_orders} simulated</dd></div>
+            </dl>
+            <div class="flex-row" style="margin-top:16px;">
               <button type="button" id="btn-add-to-garage" class="btn btn-secondary btn-sm">+ Add to My Garage</button>
-              <a href="/parts?vehicle_category=${esc(v.category)}&make=${encodeURIComponent(v.make)}&model=${encodeURIComponent(v.model)}&year=${v.year}" data-link class="btn btn-secondary btn-sm">⚙ Compatible Spare Parts</a>
-              <button type="button" id="btn-report-listing" class="btn btn-ghost btn-sm">⚑ Report Listing</button>
+              <a href="/parts?vehicle_category=${esc(v.category)}&make=${encodeURIComponent(v.make)}&model=${encodeURIComponent(v.model)}&year=${v.year}" data-link class="btn btn-secondary btn-sm">Compatible Parts</a>
+              <button type="button" id="btn-report-listing" class="btn btn-ghost btn-sm">Report</button>
             </div>
           </div>
         </div>
-      </div>
+      </section>
     `;
 
     document.getElementById("btn-book-ppi").addEventListener("click", () => {
@@ -232,7 +295,7 @@ export async function renderListingDetail(container, listingId) {
         return;
       }
       openModal("Book Pre-Purchase Inspection (PPI/PDI)", `
-        <div class="alert alert-demo" style="margin-bottom:12px;">
+        <div class="alert alert-demo" style="margin-bottom:14px;">
           <strong>Simulated Academic Checkout:</strong> Standard fee ${formatINR(fee)} (Comprehensive 1.4x). No real money is charged.
         </div>
         <form id="ppi-book-form" class="form-grid">

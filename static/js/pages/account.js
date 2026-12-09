@@ -30,9 +30,12 @@ export async function renderAccount(container, onAuthChanged) {
     }
 
     container.innerHTML = `
-      <div class="section-block">
-        <h1 class="h1">Account Sign In or Registration</h1>
-        <p class="muted">Access your garage, inspection bookings, reverse auctions, messages, and role dashboards.</p>
+      <div class="page-header-editorial">
+        <div>
+          <span class="eyebrow-label"><span class="status-dot"></span> Identity &amp; Role Access</span>
+          <h1 class="h1" style="margin-top:10px;">Account Sign In or Registration</h1>
+          <p class="muted">Access your garage, inspection bookings, reverse auctions, messages, and role dashboards.</p>
+        </div>
       </div>
       ${demoAccountsHtml}
       <div class="grid grid-2">

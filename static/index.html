@@ -1,92 +1,18 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AutoSphere — Automotive Marketplace & Vehicle Lifecycle Prototype</title>
-  <link rel="stylesheet" href="/static/css/tokens.css" />
-  <link rel="stylesheet" href="/static/css/base.css" />
-  <link rel="stylesheet" href="/static/css/components.css" />
-  <link rel="stylesheet" href="/static/css/pages.css" />
-</head>
-<body>
-  <a href="#main-content" class="skip-link">Skip to main content</a>
-
-  <div class="prototype-banner" role="region" aria-label="Prototype disclosure">
-    <div class="container prototype-banner-inner">
-      <span><strong>ACADEMIC PROTOTYPE (₹0 Local Mode):</strong> Payments, masked calls, and demo inventory are simulated. No real funds or calls occur.</span>
-      <span id="banner-platform-title" class="mono-tag">v0.1</span>
-    </div>
-  </div>
-
-  <header class="site-header">
-    <div class="container header-inner">
-      <div class="brand-group">
-        <a href="/" data-link class="brand-logo" aria-label="AutoSphere Home">
-          <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-            <rect width="28" height="28" rx="7" fill="#1d4ed8"/>
-            <path d="M6 16.5L8.5 11.5C9 10.6 9.9 10 11 10H17C18.1 10 19 10.6 19.5 11.5L22 16.5V20H20V18.5H8V20H6V16.5Z" fill="white"/>
-            <circle cx="9.5" cy="15.5" r="1.3" fill="#1d4ed8"/>
-            <circle cx="18.5" cy="15.5" r="1.3" fill="#1d4ed8"/>
-          </svg>
-          <span id="brand-name-text">AutoSphere</span>
-        </a>
-        <button id="mobile-nav-toggle" class="btn btn-ghost btn-sm mobile-only" aria-expanded="false" aria-controls="primary-nav">
-          ☰ Menu
-        </button>
-      </div>
-
-      <nav id="primary-nav" class="primary-nav" aria-label="Primary navigation">
-        <a href="/" data-link class="nav-link">Home</a>
-        <a href="/cars" data-link class="nav-link">Cars</a>
-        <a href="/bikes" data-link class="nav-link">Bikes</a>
-        <a href="/vehicle-want" data-link class="nav-link">Vehicle I Want</a>
-        <a href="/inspections" data-link class="nav-link">Inspections</a>
-        <a href="/garage" data-link class="nav-link">My Garage</a>
-        <a href="/parts" data-link class="nav-link">Spare Parts</a>
-        <a href="/reverse-auction" data-link class="nav-link">Reverse Auction</a>
-        <a href="/messages" data-link class="nav-link">Messages</a>
-        <a href="/account" data-link class="nav-link">Account</a>
-      </nav>
-
-      <div id="header-user-actions" class="header-actions">
-        <a href="/account" data-link class="btn btn-primary btn-sm">Sign in</a>
-      </div>
-    </div>
-    <div id="role-bar" class="role-bar hidden" aria-label="Role workspaces"></div>
-  </header>
-
-  <main id="main-content" class="container main-shell" tabindex="-1">
-    <div class="state-box">
-      <div class="spinner" aria-hidden="true"></div>
-      <p>Loading platform workspace...</p>
-    </div>
-  </main>
-
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <div>
-        <strong>AutoSphere Unified Automotive Lifecycle Prototype</strong>
-        <p class="muted">Discover → Inspect → Buy → Own → Maintain → Repair → Resell</p>
-      </div>
-      <p class="muted small-text">
-        Academic prototype disclosure: Indicatively estimated values, image suggestions, simulated payments,
-        and simulated masked calls are for demonstration only and do not constitute certified mechanical, legal, or financial guarantees.
-      </p>
-    </div>
-  </footer>
-
-  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
-  <div id="modal-root" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-    <div class="modal-panel">
-      <div class="modal-header">
-        <h2 id="modal-title" class="h3">Dialog</h2>
-        <button id="modal-close-btn" class="btn btn-ghost btn-sm" aria-label="Close dialog">✕</button>
-      </div>
-      <div id="modal-body" class="modal-body"></div>
-    </div>
-  </div>
-
-  <script type="module" src="/static/js/app.js"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#171a19" />
+    <meta
+      name="description"
+      content="AutoSphere — discover, inspect, buy, own, maintain, and resell cars and bikes on one unified lifecycle platform."
+    />
+    <title>AutoSphere — Automotive Marketplace & Vehicle Lifecycle</title>
+    <link rel="stylesheet" href="/static/build/app.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/static/build/app.js"></script>
+  </body>
 </html>
