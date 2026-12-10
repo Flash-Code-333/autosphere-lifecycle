@@ -1,6 +1,15 @@
 import { apiRequest, refreshSession, state, uploadFile } from "../api.js";
 import { esc, formatDate, formatINR, renderBadge, renderStatusBadge, renderTrustBadges, showToast } from "../components.js";
 
+function safeParseList(raw) {
+  try {
+    const parsed = JSON.parse(raw || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function renderAccount(container, onAuthChanged) {
   if (!state.user) {
     let demoAccountsHtml = "";
@@ -16,12 +25,12 @@ export async function renderAccount(container, onAuthChanged) {
             <p class="small-text muted">Passwords are never embedded in source code; use the local password configured when running <code>scripts/seed_demo.py</code>.</p>
             <div class="flex-row" style="margin-top:8px;">
               ${demo.accounts
-                .map(
-                  (a) => `<button type="button" class="btn btn-secondary btn-sm demo-fill-btn" data-email="${esc(a.email)}">
+            .map(
+              (a) => `<button type="button" class="btn btn-secondary btn-sm demo-fill-btn" data-email="${esc(a.email)}">
                     ${esc(a.full_name)} (${esc(a.roles.join(", "))})
                   </button>`
-                )
-                .join("")}
+            )
+            .join("")}
             </div>
           </div>`;
       }
@@ -64,7 +73,7 @@ export async function renderAccount(container, onAuthChanged) {
           <div class="field"><label>City</label><input name="city" placeholder="e.g. Pune" /></div>
           <div class="field"><label>State</label><input name="state" placeholder="e.g. Maharashtra" /></div>
           <div class="field full"><label>Phone (stored masked only)</label><input name="phone" placeholder="Optional" /></div>
-          <div class="field full"><button type="submit" class="btn btn-secondary">Register Account</button></div>
+          <div class="field full"><button type="submit" class="btn btn-primary">Register Account</button></div>
         </form>
       </div>
     `;
@@ -168,8 +177,8 @@ export async function renderAccount(container, onAuthChanged) {
               <option value="unavailable" ${gp.availability_status === "unavailable" ? "selected" : ""}>Unavailable</option>
             </select>
           </div>
-          <div class="field"><label>Capabilities (comma-separated)</label><input name="capabilities" value="${esc(JSON.parse(gp.capabilities_json || "[]").join(", "))}" /></div>
-          <div class="field"><label>Service Areas (comma-separated)</label><input name="service_areas" value="${esc(JSON.parse(gp.service_areas_json || "[]").join(", "))}" /></div>
+          <div class="field"><label>Capabilities (comma-separated)</label><input name="capabilities" value="${esc(safeParseList(gp.capabilities_json).join(", "))}" /></div>
+          <div class="field"><label>Service Areas (comma-separated)</label><input name="service_areas" value="${esc(safeParseList(gp.service_areas_json).join(", "))}" /></div>
         ` : ""}
         <div class="field full"><button type="submit" class="btn btn-primary btn-sm">Update Profile</button></div>
       </form>
@@ -208,8 +217,8 @@ export async function renderAccount(container, onAuthChanged) {
               <thead><tr><th>Order</th><th>Type</th><th>Total</th><th>Status</th><th>Simulated Ref</th></tr></thead>
               <tbody>
                 ${orders
-                  .map(
-                    (o) => `
+        .map(
+          (o) => `
                   <tr>
                     <td>#${o.id} • ${esc(o.item_summary)}</td>
                     <td>${esc(o.order_type)}</td>
@@ -217,8 +226,8 @@ export async function renderAccount(container, onAuthChanged) {
                     <td>${renderStatusBadge(o.order_status)}</td>
                     <td class="mono-tag">${esc(o.payment_record ? o.payment_record.simulated_ref : "—")}</td>
                   </tr>`
-                  )
-                  .join("")}
+        )
+        .join("")}
               </tbody>
             </table>
           </div>` : `<p class="small-text muted">No orders recorded yet.</p>`}
@@ -229,9 +238,9 @@ export async function renderAccount(container, onAuthChanged) {
         ${notifications.length ? `
           <div class="stack">
             ${notifications
-              .slice(0, 10)
-              .map(
-                (n) => `
+        .slice(0, 10)
+        .map(
+          (n) => `
               <div class="flex-between" style="border-top:1px solid var(--border);padding-top:6px;">
                 <div>
                   <strong>${esc(n.title)}</strong>
@@ -239,19 +248,23 @@ export async function renderAccount(container, onAuthChanged) {
                 </div>
                 ${!n.is_read ? `<button type="button" class="btn btn-ghost btn-sm mark-read-btn" data-id="${n.id}">Mark Read</button>` : `<span class="small-text muted">Read</span>`}
               </div>`
-              )
-              .join("")}
+        )
+        .join("")}
           </div>` : `<p class="small-text muted">No notifications.</p>`}
       </div>
     </div>
   `;
 
   document.getElementById("btn-logout").addEventListener("click", async () => {
-    await apiRequest("/api/auth/logout", { method: "POST" });
-    await refreshSession();
-    onAuthChanged();
-    showToast("Signed out.", "info");
-    window.appNavigate("/");
+    try {
+      await apiRequest("/api/auth/logout", { method: "POST" });
+      await refreshSession();
+      onAuthChanged();
+      showToast("Signed out.", "info");
+      window.appNavigate("/");
+    } catch (err) {
+      showToast(err.message, "error");
+    }
   });
 
   document.getElementById("profile-form").addEventListener("submit", async (e) => {
@@ -269,11 +282,15 @@ export async function renderAccount(container, onAuthChanged) {
       capabilities: fd.get("capabilities") ? String(fd.get("capabilities")).split(",").map((s) => s.trim()).filter(Boolean) : null,
       service_areas: fd.get("service_areas") ? String(fd.get("service_areas")).split(",").map((s) => s.trim()).filter(Boolean) : null,
     };
-    await apiRequest("/api/auth/profile", { method: "PUT", body });
-    await refreshSession();
-    onAuthChanged();
-    showToast("Profile updated!", "success");
-    renderAccount(container, onAuthChanged);
+    try {
+      await apiRequest("/api/auth/profile", { method: "PUT", body });
+      await refreshSession();
+      onAuthChanged();
+      showToast("Profile updated!", "success");
+      renderAccount(container, onAuthChanged);
+    } catch (err) {
+      showToast(err.message, "error");
+    }
   });
 
   document.getElementById("verif-form").addEventListener("submit", async (e) => {
@@ -300,10 +317,14 @@ export async function renderAccount(container, onAuthChanged) {
 
   container.querySelectorAll(".mark-read-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      await apiRequest(`/api/auth/notifications/${btn.dataset.id}/read`, { method: "POST" });
-      await refreshSession();
-      onAuthChanged();
-      renderAccount(container, onAuthChanged);
+      try {
+        await apiRequest(`/api/auth/notifications/${btn.dataset.id}/read`, { method: "POST" });
+        await refreshSession();
+        onAuthChanged();
+        renderAccount(container, onAuthChanged);
+      } catch (err) {
+        showToast(err.message, "error");
+      }
     });
   });
 }
