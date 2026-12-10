@@ -5,7 +5,7 @@ Per `AGENT.md` Section 14, low-risk academic prototype defaults were applied bel
 | Topic | Academic Prototype Default | Required Before Production |
 | --- | --- | --- |
 | Product Name & Branding | Configurable `platform_title` (`AutoSphere Lifecycle Prototype`) | Final commercial brand, logo, domain |
-| Stack | Python FastAPI + SQLite + HTML/CSS/Vanilla JS | Optional migration to PostgreSQL / managed storage if scaled |
+| Stack | Python FastAPI (Python 3.9+) + SQLite + React 18 (Vite) / modular CSS & JS | Optional migration to PostgreSQL / managed storage if scaled |
 | Masked Calling | `SimulatedTelephonyAdapter` (`+91-0000-SIM-XXXX`) | Paid telecom/CPaaS integration & consent/compliance approval |
 | Payments & Payouts | `SimulatedPaymentAdapter` with configurable DB rates | Licensed payment gateway, KYC, escrow/settlement compliance |
 | Inspection Pricing & Rules | Configurable DB settings (`₹1,499` car / `₹699` bike; 1.4x comprehensive) | Business pricing, cancellation, and dispute SLA policy |
