@@ -109,7 +109,7 @@ class MarketplaceAndPPITests(unittest.TestCase):
             json_body={
                 "items": [
                     {"item_key": "engine_main", "state": "checked", "condition_rating": "good", "severity": "none"},
-                    {"item_key": "brakes_main", "state": "checked", "condition_rating": "attention", "severity": "minor", "repair_est_low": 2000, "repair_est_high": 3000, "defect_description": "Pads worn"},
+                    {"item_key": "brakes_main", "state": "checked", "condition_rating": "attention", "severity": "minor", "repair_est_low": 2000, "repair_est_high": 3000, "defect_description": "Pads & rotors < 3mm"},
                     {"item_key": "obd_main", "state": "not_tested", "condition_rating": "good", "severity": "none"},
                 ]
             },
@@ -149,10 +149,55 @@ class MarketplaceAndPPITests(unittest.TestCase):
         self.assertEqual(pdf_resp.status_code, 200)
         self.assertTrue(pdf_resp.body.startswith(b"%PDF-"))
 
+        # Approved inspection checklist cannot be modified retroactively
+        self.assertEqual(
+            partner.put(
+                f"/api/inspections/bookings/{booking_id}/checklist",
+                json_body={"items": [{"item_key": "engine_main", "state": "checked", "condition_rating": "good"}]},
+            ).status_code,
+            400,
+        )
+
         # Audit logs recorded
         logs = admin.get("/api/admin/audit-logs").json()["audit_logs"]
         actions = {l["action"] for l in logs}
         self.assertTrue({"listing_moderated", "inspection_assigned", "inspection_report_reviewed"}.issubset(actions))
+
+    def test_reassignment_revokes_previous_assignee_access(self) -> None:
+        seller = ASGITestClient(self.app)
+        seller.post("/api/auth/register", json_body={"email": "s2@t.local", "full_name": "Seller Two", "password": "Password!123", "role": "individual_seller"})
+        buyer = ASGITestClient(self.app)
+        buyer.post("/api/auth/register", json_body={"email": "b2@t.local", "full_name": "Buyer Two", "password": "Password!123", "role": "customer"})
+        gp1 = ASGITestClient(self.app)
+        gp1_id = gp1.post("/api/auth/register", json_body={"email": "gp1@t.local", "full_name": "Partner 1", "password": "Password!123", "role": "garage_partner"}).json()["user"]["id"]
+        gp2 = ASGITestClient(self.app)
+        gp2_id = gp2.post("/api/auth/register", json_body={"email": "gp2@t.local", "full_name": "Partner 2", "password": "Password!123", "role": "garage_partner"}).json()["user"]["id"]
+        admin = self._seed_admin()
+
+        lid = seller.post(
+            "/api/listings",
+            json_body={
+                "category": "bike", "make": "Honda", "model": "CB350", "year": 2022,
+                "fuel_type": "Petrol", "transmission": "Manual", "odometer_km": 9000,
+                "city": "Pune", "state": "MH", "asking_price": 175000,
+                "description": "Well kept CB350 with full service history.",
+            },
+        ).json()["listing"]["id"]
+        admin.patch(f"/api/listings/{lid}/moderate", json_body={"listing_state": "approved"})
+        bid = buyer.post(
+            "/api/inspections/bookings",
+            json_body={"listing_id": lid, "package_type": "ppi_standard", "preferred_date": "2026-12-21", "location": "Pune"},
+        ).json()["booking"]["id"]
+
+        admin.post(f"/api/inspections/bookings/{bid}/assign", json_body={"assignee_user_id": gp1_id, "assignee_type": "garage_partner"})
+        gp1.post(f"/api/inspections/bookings/{bid}/respond", json_body={"acceptance_state": "accepted"})
+        # Reassign to gp2 -> gp1 must lose checklist edit and view permissions
+        admin.post(f"/api/inspections/bookings/{bid}/assign", json_body={"assignee_user_id": gp2_id, "assignee_type": "garage_partner"})
+        self.assertEqual(
+            gp1.put(f"/api/inspections/bookings/{bid}/checklist", json_body={"items": [{"item_key": "engine_main", "state": "checked", "condition_rating": "good"}]}).status_code,
+            403,
+        )
+        self.assertEqual(gp1.get(f"/api/inspections/bookings/{bid}").status_code, 403)
 
 
 if __name__ == "__main__":
