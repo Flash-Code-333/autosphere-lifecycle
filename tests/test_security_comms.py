@@ -48,6 +48,9 @@ class SecurityAndCommsTests(unittest.TestCase):
         self.assertNotIn("9123456789", sim.text)
         self.assertNotIn("9876543210", sim.text)
 
+        # Whitespace-only messages are rejected
+        self.assertEqual(a.post(f"/api/conversations/{conv_id}/messages", json_body={"body": "   "}).status_code, 422)
+
         # Block prevents further messages
         self.assertEqual(b.post(f"/api/conversations/{conv_id}/block?block=true").status_code, 200)
         self.assertEqual(a.post(f"/api/conversations/{conv_id}/messages", json_body={"body": "After block"}).status_code, 403)
