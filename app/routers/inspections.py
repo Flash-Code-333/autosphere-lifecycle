@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from typing import Literal
 from fastapi import APIRouter, Depends, Response, status
 
 from app.config import Settings
@@ -80,7 +81,7 @@ def list_workforce(
 
 @router.get("/bookings")
 def list_bookings(
-    scope: str = "mine",
+    scope: Literal["mine", "assigned", "all"] = "mine",
     user: dict = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
 ):
