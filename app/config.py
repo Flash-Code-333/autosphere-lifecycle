@@ -6,6 +6,7 @@ import os
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 PLACEHOLDER_SECRET = "replace-with-secure-random-secret-at-least-32-chars"
@@ -76,7 +77,7 @@ class Settings:
     enable_demo_role_hint: bool
 
 
-def load_settings(database_path_override: Path | None = None, upload_dir_override: Path | None = None) -> Settings:
+def load_settings(database_path_override: Optional[Path] = None, upload_dir_override: Optional[Path] = None) -> Settings:
     app_env = os.environ.get("APP_ENV", "development").strip().lower() or "development"
     db_path = database_path_override or _resolve_path(os.environ.get("DATABASE_PATH", ""), "data/autosphere.db")
     upload_dir = upload_dir_override or _resolve_path(os.environ.get("UPLOAD_DIR", ""), "data/uploads")
