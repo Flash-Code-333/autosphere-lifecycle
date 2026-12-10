@@ -5,7 +5,7 @@ from __future__ import annotations
 import io
 import sqlite3
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Optional
 
 from PIL import Image
 
@@ -48,14 +48,14 @@ def _adjust_comparable_price(
 
 
 def estimate_vehicle_value(
-    conn: sqlite3.Connection | None,
+    conn: Optional[sqlite3.Connection],
     category: str,
     make: str,
     model: str,
     year: int,
     odometer_km: int,
-    variant: str | None = None,
-    asking_price: float | None = None,
+    variant: Optional[str] = None,
+    asking_price: Optional[float] = None,
 ) -> dict[str, Any]:
     """Produce a transparent indicative valuation range with comparable basis, missing info, and limitations."""
     today_str = date.today().isoformat()
@@ -209,7 +209,7 @@ def compute_listing_completeness(
     }
 
 
-def generate_smart_reminders(category: str, current_odometer: int, today: date | None = None) -> list[dict[str, Any]]:
+def generate_smart_reminders(category: str, current_odometer: int, today: Optional[date] = None) -> list[dict[str, Any]]:
     """Rule-based predictive maintenance baseline by vehicle category and odometer."""
     ref_day = today or date.today()
     rules = (
