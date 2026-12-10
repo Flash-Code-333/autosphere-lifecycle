@@ -61,26 +61,23 @@ export async function renderMarketplace(container, category) {
           <label for="f-fuel">Fuel</label>
           <select id="f-fuel" name="fuel_type">
             <option value="">Any Fuel</option>
-            <option value="Petrol">Petrol</option>
-            <option value="Diesel">Diesel</option>
-            <option value="CNG">CNG</option>
-            <option value="Electric">Electric</option>
-            <option value="Hybrid">Hybrid</option>
+            ${["Petrol", "Diesel", "CNG", "Electric", "Hybrid"]
+              .map((ft) => `<option value="${ft}" ${urlParams.get("fuel_type") === ft ? "selected" : ""}>${ft}</option>`)
+              .join("")}
           </select>
         </div>
         <div class="field">
           <label for="f-trans">Transmission</label>
           <select id="f-trans" name="transmission">
             <option value="">Any</option>
-            <option value="Manual">Manual</option>
-            <option value="Automatic">Automatic</option>
-            <option value="CVT">CVT</option>
-            <option value="AMT">AMT</option>
+            ${["Manual", "Automatic", "CVT", "AMT"]
+              .map((tr) => `<option value="${tr}" ${urlParams.get("transmission") === tr ? "selected" : ""}>${tr}</option>`)
+              .join("")}
           </select>
         </div>
         <div class="field">
           <label for="f-location">City / State</label>
-          <input id="f-location" name="location" placeholder="e.g. Pune, Bengaluru" />
+          <input id="f-location" name="location" value="${esc(urlParams.get("location") || "")}" placeholder="e.g. Pune, Bengaluru" />
         </div>
         <div class="field">
           <label for="f-sort">Sort</label>
@@ -150,7 +147,7 @@ export async function renderListingDetail(container, listingId) {
       : vehiclePlaceholderSvg(v.category);
 
     const extraThumbs = item.gallery && item.gallery.length > 1
-      ? `<div class="grid grid-2" style="margin-top:16px;">${item.gallery.slice(1).map((g) => `<img src="${esc(g.url)}" alt="Additional vehicle view" style="width:100%;max-height:200px;object-fit:contain;border-radius:10px;background:#121513;padding:8px;border:1px solid var(--line);" />`).join("")}</div>`
+      ? `<div class="grid grid-2" style="margin-top:16px;">${item.gallery.slice(1).map((g) => `<img src="${esc(g.url)}" alt="Additional vehicle view" style="width:100%;max-height:200px;object-fit:contain;border-radius:10px;background:var(--bg-deep);padding:8px;border:1px solid var(--border);" />`).join("")}</div>`
       : "";
 
     const sellerInitials = (item.seller?.display_name || "AS")
@@ -158,7 +155,7 @@ export async function renderListingDetail(container, listingId) {
       .filter(Boolean)
       .slice(0, 2)
       .map((w) => w[0].toUpperCase())
-      .join("");
+      .join("") || "AS";
 
     container.innerHTML = `
       <section class="top-surface" aria-label="Vehicle Showroom Stage">
