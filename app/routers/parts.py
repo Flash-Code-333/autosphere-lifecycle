@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 
 from app.config import Settings
@@ -16,18 +17,18 @@ router = APIRouter(prefix="/api/parts", tags=["parts"])
 
 @router.get("")
 def find_parts(
-    garage_vehicle_id: int | None = None,
-    vehicle_category: str | None = None,
-    make: str | None = None,
-    model: str | None = None,
-    year: int | None = None,
-    variant: str | None = None,
-    engine_spec: str | None = None,
-    system_zone: str | None = None,
-    condition: str | None = None,
-    oem_number: str | None = None,
-    q: str | None = None,
-    user: dict | None = Depends(get_current_user_optional),
+    garage_vehicle_id: Optional[int] = None,
+    vehicle_category: Optional[str] = None,
+    make: Optional[str] = None,
+    model: Optional[str] = None,
+    year: Optional[int] = None,
+    variant: Optional[str] = None,
+    engine_spec: Optional[str] = None,
+    system_zone: Optional[str] = None,
+    condition: Optional[str] = None,
+    oem_number: Optional[str] = None,
+    q: Optional[str] = None,
+    user: Optional[dict] = Depends(get_current_user_optional),
     settings: Settings = Depends(get_settings),
 ):
     conn = get_connection(settings.database_path)
@@ -78,7 +79,7 @@ def order_part(
 @router.post("/{part_id}/alerts", status_code=status.HTTP_201_CREATED)
 def toggle_part_alert(
     part_id: int,
-    garage_vehicle_id: int | None = None,
+    garage_vehicle_id: Optional[int] = None,
     user: dict = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
 ):
@@ -86,6 +87,10 @@ def toggle_part_alert(
         part = conn.execute("SELECT id FROM parts WHERE id = ?", (part_id,)).fetchone()
         if not part:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Part not found.")
+        if garage_vehicle_id is not None:
+            gv = conn.execute("SELECT owner_id FROM user_garage_vehicles WHERE id = ?", (garage_vehicle_id,)).fetchone()
+            if not gv or (gv["owner_id"] != user["id"] and "admin" not in user["roles"]):
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Unauthorized garage vehicle reference.")
         conn.execute(
             """
             INSERT INTO part_availability_alerts(user_id, part_id, garage_vehicle_id, active, created_at)
