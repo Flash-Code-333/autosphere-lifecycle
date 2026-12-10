@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 import sqlite3
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import HTTPException, status
 
@@ -23,7 +23,7 @@ def _require_garage_owner(conn: sqlite3.Connection, garage_vehicle_id: int, user
     return row
 
 
-def _compute_doc_expiry_status(expiry_date_str: str | None, today: date) -> str:
+def _compute_doc_expiry_status(expiry_date_str: Optional[str], today: date) -> str:
     if not expiry_date_str:
         return "no_expiry"
     try:
@@ -301,6 +301,11 @@ def add_service_record(
     )
     sr_id = cur.lastrowid
 
+    if payload.get("replaced_part_id") is not None:
+        p_row = conn.execute("SELECT id FROM parts WHERE id = ?", (payload["replaced_part_id"],)).fetchone()
+        if not p_row:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Referenced replaced part not found.")
+
     if payload.get("replaced_part_name"):
         conn.execute(
             """
@@ -343,6 +348,7 @@ def toggle_resale_share(conn: sqlite3.Connection, garage_vehicle_id: int, enable
         "UPDATE user_garage_vehicles SET share_token = ?, share_enabled = ?, updated_at = ? WHERE id = ?",
         (token, 1 if enabled else 0, utc_now_iso(), garage_vehicle_id),
     )
+    record_audit(conn, user["id"], user["roles"][0], "garage_share_toggled", "user_garage_vehicle", garage_vehicle_id, {"enabled": enabled})
     return {"share_enabled": enabled, "share_token": token, "share_path": f"/garage/shared/{token}"}
 
 
