@@ -141,6 +141,19 @@ def submit_review(
         target = conn.execute("SELECT id FROM users WHERE id = ?", (payload.target_user_id,)).fetchone()
         if not target:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target user not found.")
+        if payload.order_id is not None:
+            ord_row = conn.execute(
+                "SELECT buyer_id, seller_id FROM orders WHERE id = ?",
+                (payload.order_id,),
+            ).fetchone()
+            if not ord_row:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Referenced order not found.")
+            valid_pair = (
+                (ord_row["buyer_id"] == user["id"] and ord_row["seller_id"] == payload.target_user_id)
+                or (ord_row["seller_id"] == user["id"] and ord_row["buyer_id"] == payload.target_user_id)
+            )
+            if not valid_pair and "admin" not in user["roles"]:
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to review this order.")
         cur = conn.execute(
             """
             INSERT INTO reviews(reviewer_id, target_user_id, order_id, rating, accuracy_score, delivery_score, comment, created_at)
