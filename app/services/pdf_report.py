@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import io
 from typing import Any
 
@@ -10,6 +11,13 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+
+def _p_esc(value: Any) -> str:
+    """Escape dynamic text for ReportLab's XML-based Paragraph parser."""
+    if value is None:
+        return ""
+    return html.escape(str(value), quote=True).replace("\n", "<br/>")
 
 
 def build_inspection_pdf(detail: dict[str, Any]) -> bytes:
@@ -40,15 +48,15 @@ def build_inspection_pdf(detail: dict[str, Any]) -> bytes:
     story.append(
         Paragraph(
             f"Booking ID: #{booking['id']} | Vehicle ID: #{vehicle['id']} | "
-            f"Vehicle: {vehicle['year']} {vehicle['make']} {vehicle['model']} {vehicle.get('variant') or ''} "
-            f"({vehicle['category'].upper()})",
+            f"Vehicle: {_p_esc(vehicle['year'])} {_p_esc(vehicle['make'])} {_p_esc(vehicle['model'])} {_p_esc(vehicle.get('variant') or '')} "
+            f"({_p_esc(vehicle['category'].upper())})",
             body_style,
         )
     )
     story.append(
         Paragraph(
-            f"Odometer: {vehicle['odometer_km']:,} km | Fuel: {vehicle['fuel_type']} | "
-            f"Location: {booking['location']} | Package: {booking['package_type']}",
+            f"Odometer: {vehicle['odometer_km']:,} km | Fuel: {_p_esc(vehicle['fuel_type'])} | "
+            f"Location: {_p_esc(booking['location'])} | Package: {_p_esc(booking['package_type'])}",
             body_style,
         )
     )
@@ -57,19 +65,19 @@ def build_inspection_pdf(detail: dict[str, Any]) -> bytes:
     if report:
         story.append(
             Paragraph(
-                f"Report Version: v{report['version']} | Report Date: {report['report_date']} | "
-                f"Review Status: {report['review_status'].upper()} | Recommendation: <b>{report['recommendation']}</b>",
+                f"Report Version: v{report['version']} | Report Date: {_p_esc(report['report_date'])} | "
+                f"Review Status: {_p_esc(report['review_status'].upper())} | Recommendation: <b>{_p_esc(report['recommendation'])}</b>",
                 body_style,
             )
         )
         story.append(Spacer(1, 4))
         story.append(Paragraph("Recommendation Rationale", h2_style))
-        story.append(Paragraph(report["recommendation_reasons"], body_style))
-        story.append(Paragraph("Repair Estimate Summary & Assumptions", h2_style))
+        story.append(Paragraph(_p_esc(report["recommendation_reasons"]), body_style))
+        story.append(Paragraph("Repair Estimate Summary &amp; Assumptions", h2_style))
         story.append(
             Paragraph(
                 f"Estimated Repair Band: INR {report['repair_total_low']:,.0f} – INR {report['repair_total_high']:,.0f}. "
-                f"Assumptions: {report['repair_assumptions']}",
+                f"Assumptions: {_p_esc(report['repair_assumptions'])}",
                 body_style,
             )
         )
@@ -78,7 +86,7 @@ def build_inspection_pdf(detail: dict[str, Any]) -> bytes:
                 Paragraph(
                     f"Indicative Market Comparable Range: INR {report['market_val_low']:,.0f} – INR {report['market_val_high']:,.0f} "
                     f"(Suggested Negotiation Range: INR {report['negotiation_low']:,.0f} – INR {report['negotiation_high']:,.0f}). "
-                    f"Basis: {report.get('valuation_basis') or 'Prototype comparables'}",
+                    f"Basis: {_p_esc(report.get('valuation_basis') or 'Prototype comparables')}",
                     body_style,
                 )
             )
@@ -90,9 +98,9 @@ def build_inspection_pdf(detail: dict[str, Any]) -> bytes:
     story.append(Spacer(1, 6))
     story.append(
         Paragraph(
-            "IMPORTANT LIMITATIONS & REPORT-DATE WARNING: "
+            "IMPORTANT LIMITATIONS &amp; REPORT-DATE WARNING: "
             + (
-                report["limitations"]
+                _p_esc(report["limitations"])
                 if report
                 else "Visual inspection reflects observed state at appointment time only. Items marked 'not_tested' or 'not_checked' never imply passed."
             ),
@@ -108,16 +116,16 @@ def build_inspection_pdf(detail: dict[str, Any]) -> bytes:
             if item["repair_est_high"] > 0
             else "0"
         )
-        cond = f"{item['condition_rating']} / {item['severity']}"
+        cond = f"{_p_esc(item['condition_rating'])} / {_p_esc(item['severity'])}"
         remarks = (item.get("defect_description") or item.get("remarks") or "-").strip()
         table_data.append(
             [
-                Paragraph(item["section"].replace("_", " "), body_style),
-                Paragraph(item["item_label"], body_style),
-                Paragraph(item["state"], body_style),
+                Paragraph(_p_esc(item["section"].replace("_", " ")), body_style),
+                Paragraph(_p_esc(item["item_label"]), body_style),
+                Paragraph(_p_esc(item["state"]), body_style),
                 Paragraph(cond, body_style),
                 Paragraph(est, body_style),
-                Paragraph(remarks[:160], body_style),
+                Paragraph(_p_esc(remarks[:160]), body_style),
             ]
         )
 
