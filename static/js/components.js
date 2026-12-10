@@ -84,13 +84,16 @@ export function renderBadge(text, variant = "info", icon = "•") {
 
 export function renderStatusBadge(status) {
   const s = String(status || "").toLowerCase();
-  if (["approved", "completed", "confirmed_fit", "confirmed_simulated", "simulated_paid", "simulated_settled", "buy", "good", "valid", "accepted", "resolved"].includes(s)) {
+  if (s === "confirmed_fit") {
+    return renderBadge(s.replaceAll("_", " "), "accent", "✓");
+  }
+  if (["approved", "completed", "confirmed_simulated", "simulated_paid", "simulated_settled", "buy", "good", "valid", "accepted", "resolved"].includes(s)) {
     return renderBadge(s.replaceAll("_", " "), "success", "✓");
   }
-  if (["pending_review", "pending", "due_soon", "negotiate", "fair", "attention", "possible_match", "quoted", "countered", "expiring_soon", "in_progress", "assigned", "partner_accepted", "scheduled", "submitted", "reopened"].includes(s)) {
+  if (["pending_review", "pending", "due_soon", "negotiate", "fair", "attention", "possible_match", "quoted", "countered", "in_progress", "assigned", "partner_accepted", "scheduled", "submitted", "reopened"].includes(s)) {
     return renderBadge(s.replaceAll("_", " "), "warn", "◐");
   }
-  if (["rejected", "avoid", "overdue", "expired", "critical", "cancelled", "partner_rejected", "blocked", "revoked", "attention_required", "revision_required"].includes(s)) {
+  if (["rejected", "avoid", "overdue", "expired", "expiring_soon", "critical", "cancelled", "partner_rejected", "blocked", "revoked", "attention_required", "revision_required"].includes(s)) {
     return renderBadge(s.replaceAll("_", " "), "danger", "!");
   }
   return renderBadge(s.replaceAll("_", " "), "info", "•");
@@ -101,7 +104,7 @@ export function renderTrustBadges(badges = []) {
     return renderBadge("No verified badges yet", "warn", "○");
   }
   return badges
-    .map((b) => renderBadge(BADGE_LABELS[b] || b.replaceAll("_", " "), "success", "✓"))
+    .map((b) => renderBadge(BADGE_LABELS[b] || b.replaceAll("_", " "), "accent", "✓"))
     .join(" ");
 }
 
@@ -109,16 +112,16 @@ export function vehiclePlaceholderSvg(category) {
   if (category === "bike") {
     return `
       <svg width="160" height="86" viewBox="0 0 120 72" fill="none" aria-hidden="true">
-        <circle cx="28" cy="50" r="14" stroke="rgba(244,245,242,0.45)" stroke-width="3.2"/>
-        <circle cx="92" cy="50" r="14" stroke="rgba(244,245,242,0.45)" stroke-width="3.2"/>
-        <path d="M28 50L48 28H72L92 50M54 28L46 18H36M72 28L78 18H88" stroke="#e7ef98" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="28" cy="50" r="14" stroke="var(--muted)" stroke-width="3.2"/>
+        <circle cx="92" cy="50" r="14" stroke="var(--muted)" stroke-width="3.2"/>
+        <path d="M28 50L48 28H72L92 50M54 28L46 18H36M72 28L78 18H88" stroke="var(--accent)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>`;
   }
   return `
     <svg width="180" height="86" viewBox="0 0 136 72" fill="none" aria-hidden="true">
-      <path d="M18 44L30 24C33 20 38 18 44 18H88C94 18 99 20 103 25L116 40L122 44V52H110H26H16V46L18 44Z" stroke="#e7ef98" stroke-width="2.8" fill="rgba(255,255,255,0.04)"/>
-      <circle cx="38" cy="52" r="10" fill="#171a19" stroke="rgba(244,245,242,0.5)" stroke-width="3.2"/>
-      <circle cx="98" cy="52" r="10" fill="#171a19" stroke="rgba(244,245,242,0.5)" stroke-width="3.2"/>
+      <path d="M18 44L30 24C33 20 38 18 44 18H88C94 18 99 20 103 25L116 40L122 44V52H110H26H16V46L18 44Z" stroke="var(--accent)" stroke-width="2.8" fill="var(--surface-alt)"/>
+      <circle cx="38" cy="52" r="10" fill="var(--bg)" stroke="var(--muted)" stroke-width="3.2"/>
+      <circle cx="98" cy="52" r="10" fill="var(--bg)" stroke="var(--muted)" stroke-width="3.2"/>
     </svg>`;
 }
 
@@ -230,9 +233,9 @@ export function renderPartsDiagramSvg(vehicleCategory = "car", activeZone = "") 
       return `
         <g class="diagram-zone ${isAct ? "active" : ""}" data-zone="${z.id}" tabindex="0" role="button" aria-label="Filter ${z.label} parts">
           <rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="8"
-                fill="${isAct ? "rgba(231,239,152,0.16)" : "#1c211e"}"
-                stroke="${isAct ? "#e7ef98" : "rgba(255,255,255,0.22)"}" stroke-width="${isAct ? "2" : "1.2"}"/>
-          <text x="${z.x + z.w / 2}" y="${z.y + z.h / 2 + 4}" text-anchor="middle" font-size="11" font-weight="500" fill="${isAct ? "#e7ef98" : "#f4f5f2"}">${z.label}</text>
+                fill="${isAct ? "var(--accent)" : "var(--surface)"}"
+                stroke="${isAct ? "var(--accent)" : "var(--border-strong)"}" stroke-width="${isAct ? "2" : "1.2"}"/>
+          <text x="${z.x + z.w / 2}" y="${z.y + z.h / 2 + 4}" text-anchor="middle" font-size="11" font-weight="500" fill="${isAct ? "#ffffff" : "var(--ink)"}">${z.label}</text>
         </g>`;
     })
     .join("");
@@ -240,12 +243,12 @@ export function renderPartsDiagramSvg(vehicleCategory = "car", activeZone = "") 
   return `
     <div class="diagram-box">
       <div class="flex-between" style="margin-bottom:10px;">
-        <strong style="color:#ffffff;">${esc(title)}</strong>
+        <strong style="color:var(--heading-ink);">${esc(title)}</strong>
         <button type="button" class="btn btn-ghost btn-sm" data-zone="">Clear zone filter</button>
       </div>
-      <svg viewBox="0 0 460 180" width="100%" style="max-height:205px;display:block;background:#121513;border-radius:10px;border:1px solid rgba(255,255,255,0.12);" role="img" aria-label="${esc(title)}">
-        <rect x="20" y="25" width="420" height="140" rx="22" fill="#171a19" stroke="rgba(255,255,255,0.18)" stroke-dasharray="5 4"/>
-        <text x="230" y="42" text-anchor="middle" font-size="10.5" letter-spacing="1.2" fill="#9ba19d">${vehicleCategory === "bike" ? "2-WHEELER SYSTEM ZONES (CLICK TO FILTER)" : "4-WHEELER SYSTEM ZONES (CLICK TO FILTER)"}</text>
+      <svg viewBox="0 0 460 180" width="100%" style="max-height:205px;display:block;background:var(--bg);border-radius:10px;border:1px solid var(--border);" role="img" aria-label="${esc(title)}">
+        <rect x="20" y="25" width="420" height="140" rx="22" fill="var(--surface-alt)" stroke="var(--border-strong)" stroke-dasharray="5 4"/>
+        <text x="230" y="42" text-anchor="middle" font-size="10.5" letter-spacing="1.2" fill="var(--muted)">${vehicleCategory === "bike" ? "2-WHEELER SYSTEM ZONES (CLICK TO FILTER)" : "4-WHEELER SYSTEM ZONES (CLICK TO FILTER)"}</text>
         ${rects}
       </svg>
     </div>`;
@@ -262,9 +265,9 @@ export function renderExpenseBarChartSvg(expenseByCategory = {}) {
       const y = idx * 32 + 12;
       const width = Math.max(10, Math.round((Number(val) / maxVal) * 210));
       return `
-        <text x="4" y="${y + 14}" font-size="11" fill="#9ba19d" font-weight="500">${esc(cat.toUpperCase())}</text>
-        <rect x="108" y="${y}" width="${width}" height="18" rx="4" fill="#e7ef98"/>
-        <text x="${116 + width}" y="${y + 13}" font-size="11" fill="#f4f5f2" font-weight="500">${esc(formatINR(val))}</text>`;
+        <text x="4" y="${y + 14}" font-size="11" fill="var(--muted)" font-weight="500">${esc(cat.toUpperCase())}</text>
+        <rect x="108" y="${y}" width="${width}" height="18" rx="4" fill="var(--accent)"/>
+        <text x="${116 + width}" y="${y + 13}" font-size="11" fill="var(--ink)" font-weight="500">${esc(formatINR(val))}</text>`;
     })
     .join("");
   const height = entries.length * 32 + 18;
