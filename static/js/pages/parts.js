@@ -75,6 +75,7 @@ export async function renderPartsFinder(container) {
         <div class="field full"><label for="p-q">Part Name / Keyword</label><input id="p-q" name="q" placeholder="e.g. Brake Pad, Oil Filter, Chain Kit" /></div>
         <div class="field full flex-row">
           <button type="submit" class="btn btn-primary btn-sm">Search Compatible Parts</button>
+          <button type="button" id="btn-parts-reset" class="btn btn-ghost btn-sm">Reset Filters</button>
           <button type="button" id="btn-img-identify" class="btn btn-secondary btn-sm">📷 Assistive Part-Image Helper</button>
         </div>
       </form>
@@ -92,10 +93,17 @@ export async function renderPartsFinder(container) {
     const host = document.getElementById("parts-diagram-host");
     host.innerHTML = renderPartsDiagramSvg(cat, activeZone);
     host.querySelectorAll("[data-zone]").forEach((el) => {
-      el.addEventListener("click", () => {
+      const selectZone = () => {
         activeZone = el.dataset.zone;
         renderDiagram();
         loadParts();
+      };
+      el.addEventListener("click", selectZone);
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          selectZone();
+        }
       });
     });
   };
@@ -124,7 +132,7 @@ export async function renderPartsFinder(container) {
         .map((p) => {
           const fitBadge =
             p.fitment_status === "confirmed_fit"
-              ? renderBadge("Confirmed fit", "success", "✓")
+              ? renderBadge("Confirmed fit", "accent", "✓")
               : renderBadge("Possible match — verify before purchase", "warn", "?");
 
           return `
@@ -198,8 +206,14 @@ export async function renderPartsFinder(container) {
             showToast("Sign in to enable availability alerts.", "error");
             return;
           }
-          await apiRequest(`/api/parts/${btn.dataset.partId}/alerts`, { method: "POST" });
-          showToast("Availability alert enabled!", "success");
+          try {
+            const gvId = document.getElementById("p-gv")?.value;
+            const qsAlert = gvId ? `?garage_vehicle_id=${encodeURIComponent(gvId)}` : "";
+            await apiRequest(`/api/parts/${btn.dataset.partId}/alerts${qsAlert}`, { method: "POST" });
+            showToast("Availability alert enabled!", "success");
+          } catch (err) {
+            showToast(err.message, "error");
+          }
         });
       });
 
@@ -251,6 +265,12 @@ export async function renderPartsFinder(container) {
 
   document.getElementById("parts-filter-form").addEventListener("submit", (e) => {
     e.preventDefault();
+    loadParts();
+  });
+  document.getElementById("btn-parts-reset").addEventListener("click", () => {
+    document.getElementById("parts-filter-form").reset();
+    activeZone = "";
+    renderDiagram();
     loadParts();
   });
   document.getElementById("p-cat").addEventListener("change", renderDiagram);
