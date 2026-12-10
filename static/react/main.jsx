@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { apiRequest, hasRole, refreshSession, state } from "../js/api.js";
-import { closeModal, esc, formatINR } from "../js/components.js";
+import { closeModal, formatINR } from "../js/components.js";
 import { renderAccount } from "../js/pages/account.js";
 import { renderReverseAuction } from "../js/pages/auction.js";
 import {
@@ -258,6 +258,12 @@ function App() {
     setHeaderRevision((revision) => revision + 1);
   }, []);
 
+  useEffect(() => {
+    document.documentElement.dataset.theme = "obsidian";
+    document.body.classList.add("theme-obsidian");
+    document.body.classList.remove("theme-workspace", "theme-showroom");
+  }, []);
+
   const navigate = useCallback((to) => {
     window.history.pushState({}, "", to);
     setLocation(window.location.pathname + window.location.search);
@@ -476,9 +482,9 @@ function App() {
         <div className="footer-horizon" aria-hidden="true">
           <svg viewBox="0 0 1440 320" preserveAspectRatio="none">
             <defs>
-              <radialGradient id="footer-glow" cx="50%" cy="100%" r="70%">
-                <stop offset="0%" stopColor="rgba(231, 239, 152, 0.08)" />
-                <stop offset="60%" stopColor="rgba(255, 255, 255, 0.02)" />
+              <radialGradient id="footer-glow" cx="50%" cy="100%" r="75%">
+                <stop offset="0%" stopColor="rgba(13, 110, 253, 0.16)" />
+                <stop offset="55%" stopColor="rgba(236, 0, 0, 0.08)" />
                 <stop offset="100%" stopColor="transparent" />
               </radialGradient>
             </defs>
@@ -538,7 +544,7 @@ function App() {
 
           <div className="f-bottom">
             <span>
-              {esc(platformTitle)} · ₹0 Academic Prototype — Simulated payments, masked calls &amp; demo inventory only.
+              {platformTitle} · ₹0 Academic Prototype — Simulated payments, masked calls &amp; demo inventory only.
             </span>
             <span className="f-legal">
               <span>Indicative valuations are not certified appraisals</span>
@@ -549,7 +555,16 @@ function App() {
       </footer>
 
       <div id="toast-region" className="toast-region" aria-live="polite" aria-atomic="true" />
-      <div id="modal-root" className="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div
+        id="modal-root"
+        className="modal-backdrop hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) closeModal();
+        }}
+      >
         <div className="modal-panel">
           <div className="modal-header">
             <h2 id="modal-title" className="h3">Dialog</h2>
