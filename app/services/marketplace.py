@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import HTTPException, status
 
@@ -131,7 +131,7 @@ def search_listings(
     conn: sqlite3.Connection,
     filters: dict[str, Any],
     include_all_states: bool = False,
-    seller_id_only: int | None = None,
+    seller_id_only: Optional[int] = None,
 ) -> dict[str, Any]:
     clauses = ["1=1"]
     params: list[Any] = []
@@ -229,7 +229,7 @@ def search_listings(
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
-def get_listing_detail(conn: sqlite3.Connection, listing_id: int, requester: dict | None) -> dict[str, Any]:
+def get_listing_detail(conn: sqlite3.Connection, listing_id: int, requester: Optional[dict]) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM vehicle_listings WHERE id = ?", (listing_id,)).fetchone()
     if not row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vehicle listing not found.")
@@ -305,10 +305,17 @@ def create_listing(conn: sqlite3.Connection, payload: dict[str, Any], actor: dic
     )
     listing_id = l_cur.lastrowid
 
-    for idx, fid in enumerate(payload.get("gallery_file_ids", [])):
-        f = conn.execute("SELECT id, owner_id FROM uploaded_files WHERE id = ?", (fid,)).fetchone()
+    gallery_ids = list(dict.fromkeys(payload.get("gallery_file_ids", [])))
+    priv_ids = list(dict.fromkeys(payload.get("private_doc_file_ids", [])))
+    if set(gallery_ids).intersection(priv_ids):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A file cannot be both a public gallery image and a private document.")
+
+    for idx, fid in enumerate(gallery_ids):
+        f = conn.execute("SELECT id, owner_id, mime_type, visibility FROM uploaded_files WHERE id = ?", (fid,)).fetchone()
         if not f or (f["owner_id"] != actor["id"] and not is_admin):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Unauthorized gallery file {fid}.")
+        if f["mime_type"] == "application/pdf" or f["visibility"] in ("private_doc", "garage_doc"):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Gallery file {fid} must be a public image (not PDF or private document).")
         conn.execute(
             """
             INSERT INTO listing_media(listing_id, file_id, media_role, is_primary, is_private_doc, sort_order, created_at)
@@ -317,7 +324,7 @@ def create_listing(conn: sqlite3.Connection, payload: dict[str, Any], actor: dic
             (listing_id, fid, 1 if idx == 0 else 0, idx, now),
         )
 
-    for idx, fid in enumerate(payload.get("private_doc_file_ids", [])):
+    for idx, fid in enumerate(priv_ids):
         f = conn.execute("SELECT id, owner_id FROM uploaded_files WHERE id = ?", (fid,)).fetchone()
         if not f or (f["owner_id"] != actor["id"] and not is_admin):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Unauthorized private document file {fid}.")
@@ -341,9 +348,9 @@ def moderate_listing(
     listing_id: int,
     new_state: str,
     actor: dict,
-    document_review_state: str | None = None,
-    featured: bool | None = None,
-    review_notes: str | None = None,
+    document_review_state: Optional[str] = None,
+    featured: Optional[bool] = None,
+    review_notes: Optional[str] = None,
 ) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM vehicle_listings WHERE id = ?", (listing_id,)).fetchone()
     if not row:
@@ -355,6 +362,8 @@ def moderate_listing(
     if not is_admin:
         if not is_owner or new_state not in ("paused", "sold", "archived", "pending_review"):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only admins can approve or reject listings.")
+        if row["listing_state"] == "rejected" and new_state not in ("pending_review", "archived"):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Rejected listings can only be resubmitted or archived.")
         if document_review_state is not None or featured is not None:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only admins can set review state or featured status.")
 
