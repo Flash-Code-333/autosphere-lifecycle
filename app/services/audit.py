@@ -4,19 +4,19 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Any
+from typing import Any, Optional
 
 from app.db import utc_now_iso
 
 
 def record_audit(
     conn: sqlite3.Connection,
-    actor_id: int | None,
-    actor_role: str | None,
+    actor_id: Optional[int],
+    actor_role: Optional[str],
     action: str,
     target_type: str,
-    target_id: int | None = None,
-    metadata: dict[str, Any] | None = None,
+    target_id: Optional[int] = None,
+    metadata: Optional[dict[str, Any]] = None,
 ) -> None:
     conn.execute(
         """
@@ -39,10 +39,10 @@ def record_status_change(
     conn: sqlite3.Connection,
     entity_type: str,
     entity_id: int,
-    old_status: str | None,
+    old_status: Optional[str],
     new_status: str,
-    changed_by: int | None,
-    note: str | None = None,
+    changed_by: Optional[int],
+    note: Optional[str] = None,
 ) -> None:
     conn.execute(
         """
@@ -58,7 +58,7 @@ def create_notification(
     user_id: int,
     title: str,
     body: str,
-    link_path: str | None = None,
+    link_path: Optional[str] = None,
 ) -> None:
     conn.execute(
         """
