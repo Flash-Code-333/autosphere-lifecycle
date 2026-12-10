@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from datetime import date
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import HTTPException, status
 
@@ -30,17 +30,26 @@ CHECKLIST_TEMPLATE: list[tuple[str, str, str]] = [
 ]
 
 
+def _latest_assignment(conn: sqlite3.Connection, booking_id: int) -> Optional[sqlite3.Row]:
+    return conn.execute(
+        """
+        SELECT *
+        FROM inspection_assignments
+        WHERE booking_id = ?
+        ORDER BY id DESC LIMIT 1
+        """,
+        (booking_id,),
+    ).fetchone()
+
+
 def _can_view_booking(conn: sqlite3.Connection, booking: sqlite3.Row, user: dict) -> bool:
     roles = set(user["roles"])
     if "admin" in roles:
         return True
     if booking["customer_id"] == user["id"]:
         return True
-    assigned = conn.execute(
-        "SELECT id FROM inspection_assignments WHERE booking_id = ? AND assignee_user_id = ?",
-        (booking["id"], user["id"]),
-    ).fetchone()
-    if assigned:
+    latest = _latest_assignment(conn, booking["id"])
+    if latest and latest["assignee_user_id"] == user["id"]:
         return True
     if booking["listing_id"]:
         listing = conn.execute(
@@ -55,16 +64,8 @@ def _can_perform_inspection(conn: sqlite3.Connection, booking: sqlite3.Row, user
     roles = set(user["roles"])
     if "admin" in roles:
         return True
-    assignment = conn.execute(
-        """
-        SELECT assignee_type, acceptance_state
-        FROM inspection_assignments
-        WHERE booking_id = ? AND assignee_user_id = ?
-        ORDER BY id DESC LIMIT 1
-        """,
-        (booking["id"], user["id"]),
-    ).fetchone()
-    if not assignment:
+    assignment = _latest_assignment(conn, booking["id"])
+    if not assignment or assignment["assignee_user_id"] != user["id"]:
         return False
     if assignment["assignee_type"] == "garage_partner":
         return assignment["acceptance_state"] == "accepted"
@@ -160,7 +161,7 @@ def get_booking_detail(conn: sqlite3.Connection, booking_id: int, user: dict) ->
 
 
 def create_inspection_booking(conn: sqlite3.Connection, payload: dict[str, Any], user: dict) -> dict[str, Any]:
-    vehicle_id: int | None = None
+    vehicle_id: Optional[int] = None
     listing_id = payload.get("listing_id")
     vehicle_request_id = payload.get("vehicle_request_id")
     garage_vehicle_id = payload.get("garage_vehicle_id")
@@ -310,8 +311,8 @@ def assign_inspection(
     booking_id: int,
     assignee_user_id: int,
     assignee_type: str,
-    scheduled_at: str | None,
-    notes: str | None,
+    scheduled_at: Optional[str],
+    notes: Optional[str],
     admin_user: dict,
 ) -> dict[str, Any]:
     booking = conn.execute("SELECT * FROM inspection_bookings WHERE id = ?", (booking_id,)).fetchone()
@@ -367,18 +368,20 @@ def respond_assignment(
     conn: sqlite3.Connection,
     booking_id: int,
     acceptance_state: str,
-    response_note: str | None,
+    response_note: Optional[str],
     user: dict,
 ) -> dict[str, Any]:
     booking = conn.execute("SELECT * FROM inspection_bookings WHERE id = ?", (booking_id,)).fetchone()
     if not booking:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Inspection booking not found.")
-    assignment = conn.execute(
-        "SELECT * FROM inspection_assignments WHERE booking_id = ? AND assignee_user_id = ? ORDER BY id DESC LIMIT 1",
-        (booking_id, user["id"]),
-    ).fetchone()
-    if not assignment:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No assignment found for your account on this booking.")
+    assignment = _latest_assignment(conn, booking_id)
+    if not assignment or assignment["assignee_user_id"] != user["id"]:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No active assignment found for your account on this booking.")
+    if assignment["acceptance_state"] != "pending":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Assignment has already been {assignment['acceptance_state']}.",
+        )
 
     now = utc_now_iso()
     conn.execute(
@@ -405,6 +408,11 @@ def update_checklist(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the assigned inspector (or accepted garage partner) or admin can update the checklist.",
+        )
+    if booking["status"] in ("approved", "cancelled"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot modify checklist when booking status is '{booking['status']}'.",
         )
 
     now = utc_now_iso()
@@ -459,7 +467,7 @@ def add_inspection_evidence(
     booking_id: int,
     file_id: int,
     caption: str,
-    checklist_item_id: int | None,
+    checklist_item_id: Optional[int],
     user: dict,
 ) -> dict[str, Any]:
     booking = conn.execute("SELECT * FROM inspection_bookings WHERE id = ?", (booking_id,)).fetchone()
@@ -467,10 +475,17 @@ def add_inspection_evidence(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Inspection booking not found.")
     if not _can_perform_inspection(conn, booking, user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to attach inspection evidence.")
+    if booking["status"] in ("approved", "cancelled"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot attach evidence when booking status is '{booking['status']}'.",
+        )
 
-    f = conn.execute("SELECT id, owner_id FROM uploaded_files WHERE id = ?", (file_id,)).fetchone()
+    f = conn.execute("SELECT id, owner_id, mime_type FROM uploaded_files WHERE id = ?", (file_id,)).fetchone()
     if not f or (f["owner_id"] != user["id"] and "admin" not in user["roles"]):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Unauthorized file reference.")
+    if f["mime_type"] == "application/pdf":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Inspection evidence must be an image (JPEG, PNG, or WEBP).")
 
     if checklist_item_id is not None:
         ci = conn.execute(
@@ -504,6 +519,11 @@ def submit_inspection_report(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Inspection booking not found.")
     if not _can_perform_inspection(conn, booking, user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to submit report for this booking.")
+    if booking["status"] in ("approved", "cancelled"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot submit report when booking status is '{booking['status']}'.",
+        )
 
     vehicle = dict(conn.execute("SELECT * FROM vehicles WHERE id = ?", (booking["vehicle_id"],)).fetchone())
     checklist = conn.execute("SELECT * FROM checklist_items WHERE booking_id = ?", (booking_id,)).fetchall()
@@ -602,6 +622,8 @@ def review_inspection_report(
 
     now = utc_now_iso()
     review_status = payload["review_status"]
+    review_notes = payload.get("review_notes") or None
+    rec_reasons = payload.get("recommendation_reasons") or None
     conn.execute(
         """
         UPDATE inspection_reports
@@ -615,9 +637,9 @@ def review_inspection_report(
         """,
         (
             review_status,
-            payload.get("review_notes"),
+            review_notes,
             payload.get("recommendation"),
-            payload.get("recommendation_reasons"),
+            rec_reasons,
             admin_user["id"],
             now,
             report["id"],
