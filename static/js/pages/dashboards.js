@@ -1,4 +1,4 @@
-import { apiRequest, hasRole, state, uploadFile } from "../api.js";
+import { apiRequest, hasRole, refreshSession, state, uploadFile } from "../api.js";
 import {
   closeModal,
   esc,
@@ -31,45 +31,53 @@ export async function renderSellerDashboard(container) {
 
   const load = async () => {
     const root = document.getElementById("seller-listings-root");
-    const data = await apiRequest("/api/listings/mine");
-    if (!data.items.length) {
-      root.innerHTML = `<div class="state-box"><p>No listings submitted yet. Click "+ Submit Vehicle Listing" above.</p></div>`;
-      return;
-    }
-    root.innerHTML = `
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>ID &amp; Vehicle</th><th>Price</th><th>Listing State</th><th>Doc Review</th><th>Actions</th></tr></thead>
-          <tbody>
-            ${data.items
-              .map(
-                (l) => `
-              <tr>
-                <td><a href="/listings/${l.id}" data-link><strong>#${l.id} ${esc(l.vehicle.year)} ${esc(l.vehicle.make)} ${esc(l.vehicle.model)}</strong></a></td>
-                <td class="tabular">${formatINR(l.asking_price)}</td>
-                <td>${renderStatusBadge(l.listing_state)}</td>
-                <td>${renderStatusBadge(l.document_review_state)}</td>
-                <td class="flex-row">
-                  ${l.listing_state === "approved" ? `<button type="button" class="btn btn-secondary btn-sm mod-own-btn" data-id="${l.id}" data-state="paused">Pause</button>` : ""}
-                  ${l.listing_state === "paused" ? `<button type="button" class="btn btn-secondary btn-sm mod-own-btn" data-id="${l.id}" data-state="pending_review">Resubmit</button>` : ""}
-                  ${l.listing_state !== "sold" ? `<button type="button" class="btn btn-ghost btn-sm mod-own-btn" data-id="${l.id}" data-state="sold">Mark Sold</button>` : ""}
-                </td>
-              </tr>`
-              )
-              .join("")}
-          </tbody>
-        </table>
-      </div>`;
-    root.querySelectorAll(".mod-own-btn").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        await apiRequest(`/api/listings/${btn.dataset.id}/moderate`, {
-          method: "PATCH",
-          body: { listing_state: btn.dataset.state },
+    try {
+      const data = await apiRequest("/api/listings/mine");
+      if (!data.items.length) {
+        root.innerHTML = `<div class="state-box"><p>No listings submitted yet. Click "+ Submit Vehicle Listing" above.</p></div>`;
+        return;
+      }
+      root.innerHTML = `
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ID &amp; Vehicle</th><th>Price</th><th>Listing State</th><th>Doc Review</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${data.items
+                .map(
+                  (l) => `
+                <tr>
+                  <td><a href="/listings/${l.id}" data-link><strong>#${l.id} ${esc(l.vehicle.year)} ${esc(l.vehicle.make)} ${esc(l.vehicle.model)}</strong></a></td>
+                  <td class="tabular">${formatINR(l.asking_price)}</td>
+                  <td>${renderStatusBadge(l.listing_state)}</td>
+                  <td>${renderStatusBadge(l.document_review_state)}</td>
+                  <td class="flex-row">
+                    ${l.listing_state === "approved" ? `<button type="button" class="btn btn-secondary btn-sm mod-own-btn" data-id="${l.id}" data-state="paused">Pause</button>` : ""}
+                    ${l.listing_state === "paused" || l.listing_state === "rejected" ? `<button type="button" class="btn btn-secondary btn-sm mod-own-btn" data-id="${l.id}" data-state="pending_review">Resubmit</button>` : ""}
+                    ${l.listing_state !== "sold" && l.listing_state !== "rejected" ? `<button type="button" class="btn btn-ghost btn-sm mod-own-btn" data-id="${l.id}" data-state="sold">Mark Sold</button>` : ""}
+                  </td>
+                </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>`;
+      root.querySelectorAll(".mod-own-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            await apiRequest(`/api/listings/${btn.dataset.id}/moderate`, {
+              method: "PATCH",
+              body: { listing_state: btn.dataset.state },
+            });
+            showToast(`Listing updated to ${btn.dataset.state}.`, "success");
+            load();
+          } catch (err) {
+            showToast(err.message, "error");
+          }
         });
-        showToast(`Listing updated to ${btn.dataset.state}.`, "success");
-        load();
       });
-    });
+    } catch (err) {
+      root.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+    }
   };
 
   document.getElementById("btn-new-listing").addEventListener("click", () => {
@@ -217,7 +225,13 @@ export async function renderInspectorDashboard(container) {
     container.innerHTML = renderPermissionDenied("inspector, garage_partner, or admin");
     return;
   }
-  const data = await apiRequest("/api/inspections/bookings?scope=assigned");
+  let data;
+  try {
+    data = await apiRequest("/api/inspections/bookings?scope=assigned");
+  } catch (err) {
+    container.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+    return;
+  }
   container.innerHTML = `
     <div class="page-header-editorial">
       <div>
@@ -313,14 +327,18 @@ export async function renderAdminDashboard(container) {
   `;
 
   const loadKpis = async () => {
-    const ov = (await apiRequest("/api/admin/overview")).overview;
-    document.getElementById("admin-kpis").innerHTML = `
-      <div class="kpi-card"><div class="kpi-label">Total Users</div><div class="kpi-value">${ov.total_users}</div></div>
-      <div class="kpi-card"><div class="kpi-label">Pending Listings</div><div class="kpi-value">${ov.listings_by_state.pending_review || 0}</div></div>
-      <div class="kpi-card"><div class="kpi-label">Pending Verifications</div><div class="kpi-value">${ov.pending_verifications}</div></div>
-      <div class="kpi-card"><div class="kpi-label">Simulated Orders</div><div class="kpi-value">${ov.simulated_orders_count} (${formatINR(ov.simulated_gross_volume)})</div></div>
-      <div class="kpi-card"><div class="kpi-label">Open Complaints</div><div class="kpi-value">${ov.open_complaints}</div></div>
-    `;
+    try {
+      const ov = (await apiRequest("/api/admin/overview")).overview;
+      document.getElementById("admin-kpis").innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">Total Users</div><div class="kpi-value">${ov.total_users}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Pending Listings</div><div class="kpi-value">${ov.listings_by_state.pending_review || 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Pending Verifications</div><div class="kpi-value">${ov.pending_verifications}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Simulated Orders</div><div class="kpi-value">${ov.simulated_orders_count} (${formatINR(ov.simulated_gross_volume)})</div></div>
+        <div class="kpi-card"><div class="kpi-label">Open Complaints</div><div class="kpi-value">${ov.open_complaints}</div></div>
+      `;
+    } catch (err) {
+      document.getElementById("admin-kpis").innerHTML = `<div class="alert alert-danger" style="grid-column:1/-1;">${esc(err.message)}</div>`;
+    }
   };
 
   const renderTab = async () => {
@@ -356,17 +374,21 @@ export async function renderAdminDashboard(container) {
           </div>`;
         body.querySelectorAll(".adm-lst-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
-            await apiRequest(`/api/listings/${btn.dataset.id}/moderate`, {
-              method: "PATCH",
-              body: {
-                listing_state: btn.dataset.state,
-                document_review_state: btn.dataset.doc || null,
-                review_notes: `Admin set state=${btn.dataset.state}`,
-              },
-            });
-            showToast(`Listing #${btn.dataset.id} -> ${btn.dataset.state}`, "success");
-            await loadKpis();
-            renderTab();
+            try {
+              await apiRequest(`/api/listings/${btn.dataset.id}/moderate`, {
+                method: "PATCH",
+                body: {
+                  listing_state: btn.dataset.state,
+                  document_review_state: btn.dataset.doc || null,
+                  review_notes: `Admin set state=${btn.dataset.state}`,
+                },
+              });
+              showToast(`Listing #${btn.dataset.id} -> ${btn.dataset.state}`, "success");
+              await loadKpis();
+              renderTab();
+            } catch (err) {
+              showToast(err.message, "error");
+            }
           });
         });
       } else if (activeTab === "inspections") {
@@ -412,24 +434,36 @@ export async function renderAdminDashboard(container) {
           </div>`;
         body.querySelectorAll(".adm-assign-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
-            const sel = body.querySelector(`.wf-select[data-bid="${btn.dataset.bid}"]`).value;
-            const [uid, utype] = sel.split(":");
-            await apiRequest(`/api/inspections/bookings/${btn.dataset.bid}/assign`, {
-              method: "POST",
-              body: { assignee_user_id: Number(uid), assignee_type: utype },
-            });
-            showToast(`Booking #${btn.dataset.bid} assigned!`, "success");
-            renderTab();
+            const selEl = body.querySelector(`.wf-select[data-bid="${btn.dataset.bid}"]`);
+            if (!selEl || !selEl.value) {
+              showToast("No inspector or garage partner available to assign.", "error");
+              return;
+            }
+            const [uid, utype] = selEl.value.split(":");
+            try {
+              await apiRequest(`/api/inspections/bookings/${btn.dataset.bid}/assign`, {
+                method: "POST",
+                body: { assignee_user_id: Number(uid), assignee_type: utype },
+              });
+              showToast(`Booking #${btn.dataset.bid} assigned!`, "success");
+              renderTab();
+            } catch (err) {
+              showToast(err.message, "error");
+            }
           });
         });
         body.querySelectorAll(".adm-rev-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
-            await apiRequest(`/api/inspections/bookings/${btn.dataset.bid}/review`, {
-              method: "POST",
-              body: { review_status: btn.dataset.status, review_notes: `Admin review decision: ${btn.dataset.status}` },
-            });
-            showToast(`Report #${btn.dataset.bid} marked ${btn.dataset.status}!`, "success");
-            renderTab();
+            try {
+              await apiRequest(`/api/inspections/bookings/${btn.dataset.bid}/review`, {
+                method: "POST",
+                body: { review_status: btn.dataset.status, review_notes: `Admin review decision: ${btn.dataset.status}` },
+              });
+              showToast(`Report #${btn.dataset.bid} marked ${btn.dataset.status}!`, "success");
+              renderTab();
+            } catch (err) {
+              showToast(err.message, "error");
+            }
           });
         });
       } else if (activeTab === "verifications") {
@@ -459,13 +493,17 @@ export async function renderAdminDashboard(container) {
           </div>`;
         body.querySelectorAll(".adm-ver-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
-            await apiRequest(`/api/admin/verifications/${btn.dataset.id}`, {
-              method: "PATCH",
-              body: { status: btn.dataset.status, review_notes: `Reviewed by admin (${btn.dataset.status})` },
-            });
-            showToast("Verification decision saved!", "success");
-            await loadKpis();
-            renderTab();
+            try {
+              await apiRequest(`/api/admin/verifications/${btn.dataset.id}`, {
+                method: "PATCH",
+                body: { status: btn.dataset.status, review_notes: `Reviewed by admin (${btn.dataset.status})` },
+              });
+              showToast("Verification decision saved!", "success");
+              await loadKpis();
+              renderTab();
+            } catch (err) {
+              showToast(err.message, "error");
+            }
           });
         });
       } else if (activeTab === "users") {
@@ -552,13 +590,17 @@ export async function renderAdminDashboard(container) {
           </div>`;
         body.querySelectorAll(".adm-comp-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
-            await apiRequest(`/api/admin/complaints/${btn.dataset.id}`, {
-              method: "PATCH",
-              body: { status: btn.dataset.status, resolution_notes: `Admin marked ${btn.dataset.status}` },
-            });
-            showToast("Complaint updated!", "success");
-            await loadKpis();
-            renderTab();
+            try {
+              await apiRequest(`/api/admin/complaints/${btn.dataset.id}`, {
+                method: "PATCH",
+                body: { status: btn.dataset.status, resolution_notes: `Admin marked ${btn.dataset.status}` },
+              });
+              showToast("Complaint updated!", "success");
+              await loadKpis();
+              renderTab();
+            } catch (err) {
+              showToast(err.message, "error");
+            }
           });
         });
       } else if (activeTab === "settings") {
@@ -596,23 +638,32 @@ export async function renderAdminDashboard(container) {
         body.querySelector("#adm-settings-form").addEventListener("submit", async (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
-          await apiRequest("/api/admin/settings", {
-            method: "PUT",
-            body: {
-              platform_title: fd.get("platform_title"),
-              inspection_fee_car: Number(fd.get("inspection_fee_car")),
-              inspection_fee_bike: Number(fd.get("inspection_fee_bike")),
-              parts_commission_rate: Number(fd.get("parts_commission_rate")),
-              inspection_commission_rate: Number(fd.get("inspection_commission_rate")),
-            },
-          });
-          showToast("Platform settings updated!", "success");
+          try {
+            await apiRequest("/api/admin/settings", {
+              method: "PUT",
+              body: {
+                platform_title: fd.get("platform_title"),
+                inspection_fee_car: Number(fd.get("inspection_fee_car")),
+                inspection_fee_bike: Number(fd.get("inspection_fee_bike")),
+                parts_commission_rate: Number(fd.get("parts_commission_rate")),
+                inspection_commission_rate: Number(fd.get("inspection_commission_rate")),
+              },
+            });
+            await refreshSession();
+            showToast("Platform settings updated!", "success");
+          } catch (err) {
+            showToast(err.message, "error");
+          }
         });
         body.querySelectorAll(".adm-settle-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
-            await apiRequest(`/api/admin/commissions/${btn.dataset.cid}/settle`, { method: "POST" });
-            showToast("Simulated settlement recorded!", "success");
-            renderTab();
+            try {
+              await apiRequest(`/api/admin/commissions/${btn.dataset.cid}/settle`, { method: "POST" });
+              showToast("Simulated settlement recorded!", "success");
+              renderTab();
+            } catch (err) {
+              showToast(err.message, "error");
+            }
           });
         });
       } else if (activeTab === "audit") {
