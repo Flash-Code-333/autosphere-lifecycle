@@ -219,7 +219,7 @@ def update_profile(
                     state = COALESCE(excluded.state, seller_profiles.state),
                     updated_at = excluded.updated_at
                 """,
-                (user["id"], stype, payload.bio or "", payload.city, payload.state, now),
+                (user["id"], stype, payload.bio, payload.city, payload.state, now),
             )
         if "dealer" in roles and (payload.business_name or payload.gstin_ref or payload.address or payload.authorized_rep):
             conn.execute(
