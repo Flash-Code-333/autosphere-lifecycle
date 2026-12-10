@@ -32,16 +32,16 @@ Supports the complete vehicle lifecycle across **Cars** and **Bikes**:
    npm install
    npm run build
    ```
-4. (Optional) Seed clearly labelled demo records (pass a custom password via `--password` or `DEMO_SEED_PASSWORD`):
+4. (Optional) Seed clearly labelled demo records (pass a custom password via `--password` or `DEMO_SEED_PASSWORD`; use single quotes if it contains `!` in zsh):
    ```bash
-   python3 scripts/seed_demo.py --password "DemoLocalPass!2026"
+   python3 scripts/seed_demo.py --password 'DemoLocalPass!2026'
    ```
 5. Start the FastAPI + React static frontend server:
    ```bash
    python3 -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
    ```
    Or run `./scripts/run_dev.sh`.
-5. Open `http://127.0.0.1:8000` in your browser (or `http://127.0.0.1:8000/docs` for OpenAPI).
+6. Open `http://127.0.0.1:8000` in your browser (or `http://127.0.0.1:8000/docs` for OpenAPI).
 
 ## Running Tests & Model Evaluation
 
