@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 
 from app.config import Settings
@@ -15,19 +16,19 @@ router = APIRouter(prefix="/api/listings", tags=["marketplace"])
 
 @router.get("")
 def browse_listings(
-    category: str | None = None,
-    make: str | None = None,
-    model: str | None = None,
-    variant: str | None = None,
-    fuel_type: str | None = None,
-    transmission: str | None = None,
-    location: str | None = None,
-    min_price: float | None = None,
-    max_price: float | None = None,
-    min_year: int | None = None,
-    max_year: int | None = None,
-    max_km: int | None = None,
-    q: str | None = None,
+    category: Optional[str] = None,
+    make: Optional[str] = None,
+    model: Optional[str] = None,
+    variant: Optional[str] = None,
+    fuel_type: Optional[str] = None,
+    transmission: Optional[str] = None,
+    location: Optional[str] = None,
+    min_price: Optional[float] = None,
+    max_price: Optional[float] = None,
+    min_year: Optional[int] = None,
+    max_year: Optional[int] = None,
+    max_km: Optional[int] = None,
+    q: Optional[str] = None,
     sort: str = "newest",
     page: int = Query(1, ge=1),
     page_size: int = Query(12, ge=1, le=50),
@@ -75,7 +76,7 @@ def my_listings(
 @router.get("/{listing_id}")
 def listing_detail(
     listing_id: int,
-    user: dict | None = Depends(get_current_user_optional),
+    user: Optional[dict] = Depends(get_current_user_optional),
     settings: Settings = Depends(get_settings),
 ):
     conn = get_connection(settings.database_path)
