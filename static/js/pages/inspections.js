@@ -21,7 +21,8 @@ export async function renderInspections(container) {
   }
 
   const qs = new URLSearchParams(window.location.search);
-  const selectedId = qs.get("booking");
+  let activeBookingId = qs.get("booking") ? Number(qs.get("booking")) : null;
+  let detailReqSeq = 0;
   const isStaff = hasRole("inspector", "garage_partner", "admin");
 
   container.innerHTML = `
@@ -56,18 +57,50 @@ export async function renderInspections(container) {
 
   let currentScope = hasRole("inspector", "garage_partner") && !hasRole("admin") ? "assigned" : "mine";
 
-  const loadList = async () => {
+  const syncSelectionUI = () => {
+    container.querySelectorAll(".scope-tab").forEach((btn) => {
+      const isCur = btn.dataset.scope === currentScope;
+      btn.classList.toggle("btn-primary", isCur);
+      btn.classList.toggle("btn-secondary", !isCur);
+      btn.setAttribute("aria-pressed", String(isCur));
+    });
+    container.querySelectorAll(".insp-item-btn").forEach((btn) => {
+      const isAct = Number(btn.dataset.id) === Number(activeBookingId);
+      btn.classList.toggle("active", isAct);
+      btn.setAttribute("aria-pressed", String(isAct));
+      if (isAct) {
+        btn.setAttribute("aria-current", "true");
+      } else {
+        btn.removeAttribute("aria-current");
+      }
+    });
+  };
+
+  const loadList = async (preserveDetail = false) => {
     const listEl = document.getElementById("insp-list");
+    const detailEl = document.getElementById("insp-detail");
+    syncSelectionUI();
     try {
       const data = await apiRequest(`/api/inspections/bookings?scope=${currentScope}`);
       if (!data.bookings.length) {
+        activeBookingId = null;
         listEl.innerHTML = `<p class="small-text muted">No bookings in '${esc(currentScope)}' view. Book a PPI from any car/bike listing or Vehicle I Want.</p>`;
+        if (!preserveDetail && detailEl) {
+          delete detailEl.dataset.loaded;
+          detailEl.classList.remove("is-loading");
+          detailEl.innerHTML = `<p class="muted">No inspection bookings found in this view.</p>`;
+        }
         return;
+      }
+      if (!activeBookingId || !data.bookings.some((b) => Number(b.id) === Number(activeBookingId))) {
+        if (!preserveDetail) {
+          activeBookingId = Number(data.bookings[0].id);
+        }
       }
       listEl.innerHTML = data.bookings
         .map(
           (b) => `
-          <button type="button" class="card insp-item-btn" data-id="${b.id}" style="text-align:left;cursor:pointer;padding:10px;border-color:${String(b.id) === String(selectedId) ? "var(--primary)" : "var(--border)"};">
+          <button type="button" class="insp-item-btn${Number(b.id) === Number(activeBookingId) ? " active" : ""}" data-id="${b.id}" aria-pressed="${Number(b.id) === Number(activeBookingId) ? "true" : "false"}">
             <div class="flex-between">
               <strong>#${b.id} • ${esc(b.year)} ${esc(b.make)} ${esc(b.model)}</strong>
               ${renderStatusBadge(b.status)}
@@ -80,10 +113,9 @@ export async function renderInspections(container) {
       listEl.querySelectorAll(".insp-item-btn").forEach((btn) => {
         btn.addEventListener("click", () => loadDetail(btn.dataset.id));
       });
-      if (selectedId) {
-        await loadDetail(selectedId);
-      } else {
-        await loadDetail(data.bookings[0].id);
+      syncSelectionUI();
+      if (!preserveDetail && activeBookingId) {
+        await loadDetail(activeBookingId);
       }
     } catch (err) {
       listEl.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
@@ -92,9 +124,20 @@ export async function renderInspections(container) {
 
   const loadDetail = async (bookingId) => {
     const detailEl = document.getElementById("insp-detail");
-    detailEl.innerHTML = `<div class="spinner"></div>`;
+    activeBookingId = Number(bookingId);
+    syncSelectionUI();
+    const reqSeq = ++detailReqSeq;
+
+    if (detailEl.dataset.loaded === "1") {
+      detailEl.classList.add("is-loading");
+    } else {
+      detailEl.innerHTML = `<div class="spinner"></div>`;
+    }
     try {
       const d = await apiRequest(`/api/inspections/bookings/${bookingId}`);
+      if (reqSeq !== detailReqSeq) return;
+      detailEl.classList.remove("is-loading");
+      detailEl.dataset.loaded = "1";
       const b = d.booking;
       const v = d.vehicle;
       const latestAssign = d.assignments[0] || null;
@@ -270,20 +313,30 @@ export async function renderInspections(container) {
 
       if (canRespond) {
         detailEl.querySelector("#btn-accept-assign").addEventListener("click", async () => {
-          await apiRequest(`/api/inspections/bookings/${b.id}/respond`, {
-            method: "POST",
-            body: { acceptance_state: "accepted", response_note: "Accepted by partner" },
-          });
-          showToast("Assignment accepted!", "success");
-          loadDetail(b.id);
+          try {
+            await apiRequest(`/api/inspections/bookings/${b.id}/respond`, {
+              method: "POST",
+              body: { acceptance_state: "accepted", response_note: "Accepted by partner" },
+            });
+            showToast("Assignment accepted!", "success");
+            await loadDetail(b.id);
+            loadList(true);
+          } catch (err) {
+            showToast(err.message, "error");
+          }
         });
         detailEl.querySelector("#btn-reject-assign").addEventListener("click", async () => {
-          await apiRequest(`/api/inspections/bookings/${b.id}/respond`, {
-            method: "POST",
-            body: { acceptance_state: "rejected", response_note: "Unavailable for slot" },
-          });
-          showToast("Assignment rejected.", "info");
-          loadDetail(b.id);
+          try {
+            await apiRequest(`/api/inspections/bookings/${b.id}/respond`, {
+              method: "POST",
+              body: { acceptance_state: "rejected", response_note: "Unavailable for slot" },
+            });
+            showToast("Assignment rejected.", "info");
+            await loadDetail(b.id);
+            loadList(true);
+          } catch (err) {
+            showToast(err.message, "error");
+          }
         });
       }
 
@@ -305,7 +358,8 @@ export async function renderInspections(container) {
           try {
             await apiRequest(`/api/inspections/bookings/${b.id}/checklist`, { method: "PUT", body: { items } });
             showToast("Checklist saved! (Untested items remain strictly marked not passed.)", "success");
-            loadDetail(b.id);
+            await loadDetail(b.id);
+            loadList(true);
           } catch (err) {
             showToast(err.message, "error");
           }
@@ -322,7 +376,7 @@ export async function renderInspections(container) {
               body: { file_id: up.file.id, caption: cap },
             });
             showToast("Evidence photo uploaded!", "success");
-            loadDetail(b.id);
+            await loadDetail(b.id);
           } catch (err) {
             showToast(err.message, "error");
           }
@@ -341,13 +395,17 @@ export async function renderInspections(container) {
               },
             });
             showToast("Report submitted for admin approval!", "success");
-            loadDetail(b.id);
+            await loadDetail(b.id);
+            loadList(true);
           } catch (err) {
             showToast(err.message, "error");
           }
         });
       }
     } catch (err) {
+      if (reqSeq !== detailReqSeq) return;
+      detailEl.classList.remove("is-loading");
+      delete detailEl.dataset.loaded;
       detailEl.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
     }
   };
@@ -355,6 +413,7 @@ export async function renderInspections(container) {
   container.querySelectorAll(".scope-tab").forEach((btn) => {
     btn.addEventListener("click", () => {
       currentScope = btn.dataset.scope;
+      activeBookingId = null;
       loadList();
     });
   });
