@@ -239,19 +239,27 @@ export async function renderGarage(container) {
 
       root.querySelectorAll(".complete-rem-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
-          await apiRequest(`/api/garage/reminders/${btn.dataset.id}`, {
-            method: "PATCH",
-            body: { status: "completed" },
-          });
-          showToast("Reminder marked completed!", "success");
-          loadGarage();
+          try {
+            await apiRequest(`/api/garage/reminders/${btn.dataset.id}`, {
+              method: "PATCH",
+              body: { status: "completed" },
+            });
+            showToast("Reminder marked completed!", "success");
+            loadGarage();
+          } catch (err) {
+            showToast(err.message, "error");
+          }
         });
       });
 
       document.getElementById("btn-share-summary").addEventListener("click", async () => {
-        const res = await apiRequest(`/api/garage/vehicles/${gv.id}/share?enabled=${!gv.share_enabled}`, { method: "POST" });
-        showToast(res.share_enabled ? "Resale summary sharing enabled." : "Sharing disabled.", "success");
-        loadGarage();
+        try {
+          const res = await apiRequest(`/api/garage/vehicles/${gv.id}/share?enabled=${!gv.share_enabled}`, { method: "POST" });
+          showToast(res.share_enabled ? "Resale summary sharing enabled." : "Sharing disabled.", "success");
+          loadGarage();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
       });
 
       document.getElementById("btn-add-service").addEventListener("click", () => {
