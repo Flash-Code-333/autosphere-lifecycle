@@ -100,6 +100,10 @@ def create_replacement_record(
     now = utc_now_iso()
     with db_transaction(settings.database_path) as conn:
         gv = _require_garage_owner(conn, garage_vehicle_id, user)
+        if payload.part_id is not None:
+            part_row = conn.execute("SELECT id FROM parts WHERE id = ?", (payload.part_id,)).fetchone()
+            if not part_row:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Referenced part not found.")
         conn.execute(
             """
             INSERT INTO replacement_records(
