@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 from fastapi import HTTPException, status
 
@@ -24,7 +25,7 @@ class StoredFile:
     size_bytes: int
 
 
-def _detect_magic_mime(data: bytes) -> str | None:
+def _detect_magic_mime(data: bytes) -> Optional[str]:
     if len(data) >= 3 and data[:3] == b"\xff\xd8\xff":
         return "image/jpeg"
     if len(data) >= 8 and data[:8] == b"\x89PNG\r\n\x1a\n":
@@ -39,7 +40,7 @@ def _detect_magic_mime(data: bytes) -> str | None:
 def save_validated_file(
     upload_dir: Path,
     original_name: str,
-    declared_mime: str | None,
+    declared_mime: Optional[str],
     data: bytes,
     max_bytes: int,
     allow_pdf: bool = True,
