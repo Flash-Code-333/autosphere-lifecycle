@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import HTTPException, status
 
@@ -15,7 +15,7 @@ from app.services.audit import create_notification, record_audit, record_status_
 
 def _evaluate_fitment(
     fitments: list[dict[str, Any]],
-    target_vehicle: dict[str, Any] | None,
+    target_vehicle: Optional[dict[str, Any]],
 ) -> tuple[str, str, str]:
     """
     Strictly return ('confirmed_fit', 'Confirmed fit', reason) ONLY when reliable fitment rows match
@@ -76,8 +76,8 @@ def _evaluate_fitment(
     )
 
 
-def search_parts(conn: sqlite3.Connection, params: dict[str, Any], user: dict | None) -> dict[str, Any]:
-    target_vehicle: dict[str, Any] | None = None
+def search_parts(conn: sqlite3.Connection, params: dict[str, Any], user: Optional[dict]) -> dict[str, Any]:
+    target_vehicle: Optional[dict[str, Any]] = None
     if params.get("garage_vehicle_id") is not None:
         if not user:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in to filter using My Garage.")
@@ -138,10 +138,11 @@ def search_parts(conn: sqlite3.Connection, params: dict[str, Any], user: dict | 
         fit_status, fit_label, fit_reason = _evaluate_fitment(fitments, target_vehicle)
         if target_vehicle:
             # Keep only parts that at least match make/model or OEM if searched directly
+            t_model = target_vehicle["model"].strip().lower()
             matches_vehicle = any(
                 f["vehicle_category"].lower() == target_vehicle["category"].lower()
                 and f["make"].lower() == target_vehicle["make"].strip().lower()
-                and target_vehicle["model"].strip().lower() in f["model"].lower()
+                and (t_model in f["model"].strip().lower() or f["model"].strip().lower() in t_model)
                 for f in fitments
             )
             if not matches_vehicle and not params.get("oem_number") and not params.get("q"):
@@ -505,6 +506,13 @@ def submit_quotation(conn: sqlite3.Connection, part_request_id: int, payload: di
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot submit a quotation on your own request.")
     if req["status"] not in ("open", "quoted", "reopened"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Cannot quote a request in status '{req['status']}'.")
+    part_listing_id = payload.get("part_listing_id")
+    if part_listing_id is not None:
+        pl_row = conn.execute("SELECT seller_id FROM part_listings WHERE id = ?", (part_listing_id,)).fetchone()
+        if not pl_row:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Referenced part listing not found.")
+        if pl_row["seller_id"] != seller["id"] and "admin" not in seller["roles"]:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot reference another seller's part listing.")
 
     now = utc_now_iso()
     q_cur = conn.execute(
@@ -550,6 +558,8 @@ def submit_counter_offer(conn: sqlite3.Connection, quotation_id: int, payload: d
     q = conn.execute("SELECT * FROM seller_quotations WHERE id = ?", (quotation_id,)).fetchone()
     if not q:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quotation not found.")
+    if q["status"] in ("accepted", "rejected", "withdrawn"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Quotation is already '{q['status']}'.")
     req = conn.execute("SELECT * FROM part_requests WHERE id = ?", (q["part_request_id"],)).fetchone()
     if req["status"] not in ("open", "quoted", "reopened"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Request is no longer open for negotiation.")
@@ -602,6 +612,8 @@ def accept_quotation(conn: sqlite3.Connection, quotation_id: int, payload: dict[
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the request buyer can accept a quotation.")
     if req["status"] not in ("open", "quoted", "reopened"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Cannot accept quotation when request is '{req['status']}'.")
+    if q["status"] in ("rejected", "withdrawn", "accepted"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Cannot accept quotation in status '{q['status']}'.")
 
     now = utc_now_iso()
     latest_co = conn.execute(
