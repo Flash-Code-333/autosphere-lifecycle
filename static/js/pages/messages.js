@@ -176,12 +176,16 @@ export async function renderMessages(container) {
           m.querySelector("#rep-conv-form").addEventListener("submit", async (e) => {
             e.preventDefault();
             const fd = new FormData(e.target);
-            await apiRequest("/api/complaints", {
-              method: "POST",
-              body: { target_type: "conversation", target_id: convId, reason: fd.get("reason"), details: fd.get("details") },
-            });
-            closeModal();
-            showToast("Report submitted for admin review.", "success");
+            try {
+              await apiRequest("/api/complaints", {
+                method: "POST",
+                body: { target_type: "conversation", target_id: convId, reason: fd.get("reason"), details: fd.get("details") },
+              });
+              closeModal();
+              showToast("Report submitted for admin review.", "success");
+            } catch (err) {
+              showToast(err.message, "error");
+            }
           });
         });
       });
