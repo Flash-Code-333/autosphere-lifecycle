@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass
 from http.cookies import SimpleCookie
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 from urllib.parse import urlencode
 
 from app.config import load_settings
@@ -36,7 +36,7 @@ class ASGITestClient:
         self.app = app
         self.cookies: dict[str, str] = {}
 
-    def _encode_multipart(self, files: dict[str, tuple[str, bytes, str]], data: dict[str, str] | None = None) -> tuple[bytes, str]:
+    def _encode_multipart(self, files: dict[str, tuple[str, bytes, str]], data: Optional[dict[str, str]] = None) -> tuple[bytes, str]:
         boundary = f"----AutoSphereBoundary{uuid.uuid4().hex}"
         chunks: list[bytes] = []
         if data:
@@ -62,10 +62,10 @@ class ASGITestClient:
         method: str,
         path: str,
         json_body: Any = None,
-        params: dict[str, Any] | None = None,
-        files: dict[str, tuple[str, bytes, str]] | None = None,
-        form_data: dict[str, str] | None = None,
-        headers: dict[str, str] | None = None,
+        params: Optional[dict[str, Any]] = None,
+        files: Optional[dict[str, tuple[str, bytes, str]]] = None,
+        form_data: Optional[dict[str, str]] = None,
+        headers: Optional[dict[str, str]] = None,
     ) -> TestResponse:
         raw_path, _, raw_qs = path.partition("?")
         if params:
@@ -92,7 +92,7 @@ class ASGITestClient:
 
         scope = {
             "type": "http",
-            "asgi": {"version": "3.0"},
+            "asgi": {"version": "3.0", "spec_version": "2.4"},
             "http_version": "1.1",
             "method": method.upper(),
             "scheme": "http",
@@ -106,6 +106,7 @@ class ASGITestClient:
 
         async def _run() -> TestResponse:
             sent_body = False
+            response_done = asyncio.Event()
             status_code = 500
             resp_headers: dict[str, str] = {}
             resp_chunks: list[bytes] = []
@@ -115,6 +116,7 @@ class ASGITestClient:
                 if not sent_body:
                     sent_body = True
                     return {"type": "http.request", "body": body, "more_body": False}
+                await response_done.wait()
                 return {"type": "http.disconnect"}
 
             async def send(message: dict[str, Any]) -> None:
@@ -135,6 +137,8 @@ class ASGITestClient:
                         resp_headers[k] = v
                 elif message["type"] == "http.response.body":
                     resp_chunks.append(message.get("body", b""))
+                    if not message.get("more_body", False):
+                        response_done.set()
 
             await self.app(scope, receive, send)
             return TestResponse(status_code=status_code, headers=resp_headers, body=b"".join(resp_chunks))
