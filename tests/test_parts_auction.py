@@ -29,6 +29,18 @@ class PartsAndAuctionTests(unittest.TestCase):
         ).json()
         gv_id = gv["garage_vehicle"]["id"]
 
+        # Invalid fitment year range must be rejected
+        bad_part = ps1.post(
+            "/api/parts/listings",
+            json_body={
+                "name": "Invalid Year Pad", "category": "Brakes", "system_zone": "brakes",
+                "brand": "MGP", "vehicle_category": "car", "fitment_make": "Maruti Suzuki",
+                "fitment_model": "Swift", "year_from": 2024, "year_to": 2020,
+                "price": 1200, "warranty_terms": "6m", "return_terms": "7d", "location": "Pune",
+            },
+        )
+        self.assertEqual(bad_part.status_code, 422)
+
         # Parts seller adds confirmed_fit OEM brake pad + possible_match generic filter
         r1 = ps1.post(
             "/api/parts/listings",
