@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import HTTPException, status
 
@@ -98,7 +98,10 @@ def get_conversation_detail(conn: sqlite3.Connection, conversation_id: int, user
     return {"conversation": conv, "messages": msgs}
 
 
-def send_message(conn: sqlite3.Connection, conversation_id: int, body: str, attachment_file_id: int | None, user: dict) -> dict[str, Any]:
+def send_message(conn: sqlite3.Connection, conversation_id: int, body: str, attachment_file_id: Optional[int], user: dict) -> dict[str, Any]:
+    cleaned_body = body.strip()
+    if not cleaned_body:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Message body cannot be empty.")
     conv = _require_participant(conn, conversation_id, user)
     if conv["status"] == "blocked":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot send messages in a blocked conversation.")
@@ -117,11 +120,11 @@ def send_message(conn: sqlite3.Connection, conversation_id: int, body: str, atta
         INSERT INTO messages(conversation_id, sender_id, body, attachment_file_id, is_simulated_call_event, created_at)
         VALUES (?, ?, ?, ?, 0, ?)
         """,
-        (conversation_id, user["id"], body.strip(), attachment_file_id, now),
+        (conversation_id, user["id"], cleaned_body, attachment_file_id, now),
     )
     conn.execute("UPDATE conversations SET updated_at = ? WHERE id = ?", (now, conversation_id))
     other_id = conv["participant_b_id"] if user["id"] == conv["participant_a_id"] else conv["participant_a_id"]
-    create_notification(conn, other_id, f"Message from {user['full_name']}", body.strip()[:120], "/messages")
+    create_notification(conn, other_id, f"Message from {user['full_name']}", cleaned_body[:120], "/messages")
     return get_conversation_detail(conn, conversation_id, user)
 
 
