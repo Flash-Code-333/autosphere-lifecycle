@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 
@@ -26,8 +27,8 @@ ALLOWED_VISIBILITIES = {
 async def upload_file(
     file: UploadFile = File(...),
     visibility: str = Form("public_listing"),
-    access_scope_type: str | None = Form(None),
-    access_scope_id: int | None = Form(None),
+    access_scope_type: Optional[str] = Form(None),
+    access_scope_id: Optional[int] = Form(None),
     user: dict = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
 ):
@@ -78,7 +79,7 @@ async def upload_file(
     }
 
 
-def _can_access_file(conn, row, user: dict | None) -> bool:
+def _can_access_file(conn, row, user: Optional[dict]) -> bool:
     visibility = row["visibility"]
     if visibility == "public_part":
         return True
@@ -160,7 +161,7 @@ def _can_access_file(conn, row, user: dict | None) -> bool:
 @router.get("/{file_id}")
 def get_file(
     file_id: int,
-    user: dict | None = Depends(get_current_user_optional),
+    user: Optional[dict] = Depends(get_current_user_optional),
     settings: Settings = Depends(get_settings),
 ):
     conn = get_connection(settings.database_path)
