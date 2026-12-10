@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 import bcrypt
 import jwt
@@ -46,7 +46,7 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
-def mask_phone(raw_phone: str | None) -> str | None:
+def mask_phone(raw_phone: Optional[str]) -> Optional[str]:
     if not raw_phone:
         return None
     digits = re.sub(r"\D", "", raw_phone)
@@ -65,7 +65,7 @@ def create_session_token(user_id: int, settings: Settings) -> str:
     return jwt.encode(payload, settings.secret_key, algorithm="HS256")
 
 
-def decode_session_token(token: str, settings: Settings) -> int | None:
+def decode_session_token(token: str, settings: Settings) -> Optional[int]:
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
         sub = payload.get("sub")
@@ -78,7 +78,7 @@ def get_settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
-def fetch_user_with_roles(conn, user_id: int) -> dict[str, Any] | None:
+def fetch_user_with_roles(conn, user_id: int) -> Optional[dict[str, Any]]:
     user = conn.execute(
         """
         SELECT id, email, full_name, phone_masked, city, state, is_active, is_demo, created_at, updated_at
@@ -118,7 +118,7 @@ def fetch_user_with_roles(conn, user_id: int) -> dict[str, Any] | None:
     }
 
 
-def _extract_token(request: Request) -> str | None:
+def _extract_token(request: Request) -> Optional[str]:
     cookie_token = request.cookies.get(SESSION_COOKIE_NAME)
     if cookie_token:
         return cookie_token
@@ -128,7 +128,7 @@ def _extract_token(request: Request) -> str | None:
     return None
 
 
-def get_current_user_optional(request: Request, settings: Settings = Depends(get_settings)) -> dict[str, Any] | None:
+def get_current_user_optional(request: Request, settings: Settings = Depends(get_settings)) -> Optional[dict[str, Any]]:
     token = _extract_token(request)
     if not token:
         return None
@@ -145,7 +145,7 @@ def get_current_user_optional(request: Request, settings: Settings = Depends(get
         conn.close()
 
 
-def get_current_user(user: dict[str, Any] | None = Depends(get_current_user_optional)) -> dict[str, Any]:
+def get_current_user(user: Optional[dict[str, Any]] = Depends(get_current_user_optional)) -> dict[str, Any]:
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
