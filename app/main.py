@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from typing import Optional
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -24,7 +25,7 @@ from app.routers import (
 )
 
 
-def create_app(settings_override: Settings | None = None) -> FastAPI:
+def create_app(settings_override: Optional[Settings] = None) -> FastAPI:
     settings = settings_override or load_settings()
 
     @asynccontextmanager
