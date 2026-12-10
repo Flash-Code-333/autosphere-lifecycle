@@ -9,6 +9,7 @@ import secrets
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from typing import Optional
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -24,7 +25,7 @@ from app.services.intelligence import generate_smart_reminders
 DEMO_ASSETS_DIR = ROOT / "static" / "demo-assets"
 
 
-def resolve_demo_password(cli_password: str | None) -> tuple[str, bool]:
+def resolve_demo_password(cli_password: Optional[str]) -> tuple[str, bool]:
     if cli_password:
         return cli_password, False
     env_pw = os.environ.get("DEMO_SEED_PASSWORD", "").strip()
@@ -42,7 +43,7 @@ def register_demo_asset(
     scope_type: str,
     scope_id: int,
     now: str,
-) -> int | None:
+) -> Optional[int]:
     asset_path = DEMO_ASSETS_DIR / filename
     if not asset_path.is_file():
         return None
