@@ -125,7 +125,7 @@ export async function renderReverseAuction(container) {
                             <div class="small-text muted">${esc(q.seller_city || "")} • ★ ${Number(q.seller_rating || 0).toFixed(1)} (${q.seller_completed_orders} orders)</div>
                           </td>
                           <td>
-                            ${renderBadge(q.fitment_label, q.fitment_confidence === "confirmed_fit" ? "success" : "warn", "•")}
+                            ${renderBadge(q.fitment_label, q.fitment_confidence === "confirmed_fit" ? "accent" : "warn", "•")}
                             <div class="small-text muted">${esc(q.condition.replaceAll("_", " "))}</div>
                           </td>
                           <td class="tabular">
@@ -158,9 +158,13 @@ export async function renderReverseAuction(container) {
 
       listEl.querySelectorAll(".reopen-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
-          await apiRequest(`/api/reverse-auction/requests/${btn.dataset.reqId}/reopen`, { method: "POST" });
-          showToast("Request reopened for 72 hours!", "success");
-          loadRequests();
+          try {
+            await apiRequest(`/api/reverse-auction/requests/${btn.dataset.reqId}/reopen`, { method: "POST" });
+            showToast("Request reopened for 72 hours!", "success");
+            loadRequests();
+          } catch (err) {
+            showToast(err.message, "error");
+          }
         });
       });
 
