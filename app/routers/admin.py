@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.config import Settings
@@ -90,7 +91,7 @@ def update_user_roles(
 ):
     now = utc_now_iso()
     with db_transaction(settings.database_path) as conn:
-        target = conn.execute("SELECT id, city FROM users WHERE id = ?", (user_id,)).fetchone()
+        target = conn.execute("SELECT id, full_name, city, state FROM users WHERE id = ?", (user_id,)).fetchone()
         if not target:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
         if user_id == admin_user["id"] and "admin" not in payload.roles:
@@ -114,14 +115,39 @@ def update_user_roles(
                 """,
                 (user_id, payload.employee_code or f"INSP-{user_id:03d}", target["city"], now),
             )
+        if "garage_partner" in payload.roles:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO garage_partner_profiles(user_id, workshop_name, capabilities_json, service_areas_json, availability_status, city, state, updated_at)
+                VALUES (?, ?, '["general_ppi","brakes","engine_diagnostics"]', '[]', 'available', ?, ?, ?)
+                """,
+                (user_id, f"{target['full_name']} Auto Care", target["city"], target["state"], now),
+            )
+        if "individual_seller" in payload.roles or "dealer" in payload.roles:
+            stype = "dealer" if "dealer" in payload.roles else "individual_seller"
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO seller_profiles(user_id, seller_type, bio, city, state, updated_at)
+                VALUES (?, ?, '', ?, ?, ?)
+                """,
+                (user_id, stype, target["city"], target["state"], now),
+            )
+        if "dealer" in payload.roles:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO dealer_profiles(user_id, business_name, city, state, authorized_rep, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (user_id, f"{target['full_name']} Motors", target["city"], target["state"], target["full_name"], now),
+            )
         record_audit(conn, admin_user["id"], "admin", "user_roles_updated", "user", user_id, {"roles": payload.roles, "is_active": payload.is_active})
     return {"ok": True, "user_id": user_id, "roles": sorted(set(payload.roles))}
 
 
 @router.get("/listings")
 def admin_list_all_listings(
-    listing_state: str | None = None,
-    category: str | None = None,
+    listing_state: Optional[str] = None,
+    category: Optional[str] = None,
     admin_user: dict = Depends(require_roles("admin")),
     settings: Settings = Depends(get_settings),
 ):
@@ -138,7 +164,7 @@ def admin_list_all_listings(
 
 @router.get("/verifications")
 def list_verifications(
-    status_filter: str | None = None,
+    status_filter: Optional[str] = None,
     admin_user: dict = Depends(require_roles("admin")),
     settings: Settings = Depends(get_settings),
 ):
