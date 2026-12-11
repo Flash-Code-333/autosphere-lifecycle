@@ -17,7 +17,7 @@ export async function renderGarage(container) {
   if (!state.user) {
     container.innerHTML = renderEmptyState(
       "Sign in to access My Garage",
-      "Manage multiple cars and bikes, service records, maintenance reminders, fuel/repair expenses, RC/Insurance/PUC documents, and shareable resale summaries.",
+      "Manage your motorcycles, service records, maintenance reminders, fuel/repair expenses, RC/Insurance/PUC documents, and shareable resale summaries.",
       `<a href="/account" data-link class="btn btn-primary">Sign In / Register</a>`
     );
     return;
@@ -27,10 +27,10 @@ export async function renderGarage(container) {
     <div class="page-header-editorial">
       <div>
         <span class="eyebrow-label"><span class="status-dot"></span> Ownership &amp; Maintenance</span>
-        <h1 class="h1" style="margin-top:10px;">My Garage</h1>
-        <p class="muted">Complete ownership dashboard: vehicle health, service history, parts replacements, reminders, expenses &amp; documents.</p>
+        <h1 class="h1" style="margin-top:10px;">My Bike Garage</h1>
+        <p class="muted">Complete motorcycle ownership dashboard: bike health, service history, parts replacements, reminders, expenses &amp; documents.</p>
       </div>
-      <button type="button" id="btn-add-garage-vehicle" class="btn btn-primary">+ Add Vehicle to Garage</button>
+      <button type="button" id="btn-add-garage-vehicle" class="btn btn-primary">+ Add Motorcycle to Garage</button>
     </div>
     <div id="garage-root"><div class="state-box"><div class="spinner"></div><p>Loading your vehicles...</p></div></div>
   `;
@@ -42,7 +42,7 @@ export async function renderGarage(container) {
     try {
       const data = await apiRequest("/api/garage/vehicles");
       if (!data.vehicles.length) {
-        root.innerHTML = renderEmptyState("Your garage is empty", "Add an existing car or bike you own (or add any listing from the marketplace).");
+        root.innerHTML = renderEmptyState("Your garage is empty", "Add an existing motorcycle you own (or add any bike from the marketplace).");
         return;
       }
       if (!selectedId || !data.vehicles.some((v) => v.garage_vehicle.id === selectedId)) {
@@ -62,7 +62,7 @@ export async function renderGarage(container) {
               const v = item.vehicle;
               const isAct = g.id === selectedId;
               return `<button type="button" class="btn ${isAct ? "btn-primary" : "btn-secondary"} btn-sm garage-tab" data-id="${g.id}">
-                ${v.category === "bike" ? "🏍" : "🚗"} ${esc(g.nickname || `${v.year} ${v.make} ${v.model}`)}
+                ${esc(g.nickname || `${v.year} ${v.make} ${v.model}`)}
               </button>`;
             })
             .join("")}
@@ -452,14 +452,15 @@ export async function renderGarage(container) {
   };
 
   document.getElementById("btn-add-garage-vehicle").addEventListener("click", () => {
-    openModal("Add External or Existing Vehicle to My Garage", `
+    openModal("Add Motorcycle to My Garage", `
       <form id="add-gv-form" class="form-grid">
-        <div class="field"><label>Category</label><select name="category"><option value="car">Car</option><option value="bike">Bike</option></select></div>
-        <div class="field"><label>Year</label><input name="year" type="number" min="1980" max="2027" value="2021" required/></div>
-        <div class="field"><label>Make</label><input name="make" required placeholder="e.g. Maruti Suzuki"/></div>
-        <div class="field"><label>Model</label><input name="model" required placeholder="e.g. Swift"/></div>
-        <div class="field"><label>Variant</label><input name="variant" placeholder="e.g. ZXi"/></div>
-        <div class="field"><label>Current Odometer (km)</label><input name="current_odometer" type="number" min="0" value="22000" required/></div>
+        <input type="hidden" name="category" value="bike" />
+        <div class="field"><label>Category</label><input value="Motorcycle (2-Wheeler)" disabled/></div>
+        <div class="field"><label>Year</label><input name="year" type="number" min="1980" max="2027" value="2022" required/></div>
+        <div class="field"><label>Make</label><input name="make" required placeholder="e.g. KTM, Royal Enfield"/></div>
+        <div class="field"><label>Model</label><input name="model" required placeholder="e.g. 390 Duke, Classic 350"/></div>
+        <div class="field"><label>Variant</label><input name="variant" placeholder="e.g. BS6 Quickshifter+"/></div>
+        <div class="field"><label>Current Odometer (km)</label><input name="current_odometer" type="number" min="0" value="8500" required/></div>
         <div class="field"><label>Fuel</label><input name="fuel_type" value="Petrol" required/></div>
         <div class="field"><label>Transmission</label><input name="transmission" value="Manual" required/></div>
         <div class="field"><label>Purchase Price (₹, optional)</label><input name="purchase_price" type="number" min="0"/></div>

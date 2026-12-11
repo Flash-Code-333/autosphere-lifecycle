@@ -39,7 +39,7 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: str = Field(..., min_length=5, max_length=160)
+    email: str = Field(..., min_length=1, max_length=160)
     password: str = Field(..., min_length=1, max_length=128)
 
     @field_validator("email")

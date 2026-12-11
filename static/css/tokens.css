@@ -6,7 +6,7 @@
 }
 
 /* ==========================================================================
-   Unified Aesthetic Theme: Deep Black (#08090c) with Red & Blue Accents
+   AutoSphere Moto — Dark Charcoal Studio + Crisp White Nav + Racing Orange (#ff5a00)
    ========================================================================== */
 :root,
 [data-theme="obsidian"] {
@@ -23,92 +23,92 @@
   --space-64: 64px;
   --space-80: 80px;
 
-  --gutter: clamp(16px, 3.2vw, 48px);
+  --gutter: clamp(16px, 3.2vw, 52px);
   --section-gutter: clamp(16px, 5vw, 80px);
   --column-gap: clamp(24px, 5vw, 80px);
-  --max-width: 1800px;
+  --max-width: 1720px;
 
-  /* Deep Black & Obsidian Surfaces */
-  --bg: #08090c;
-  --bg-deep: #050608;
-  --bg-footer: #050608;
-  --surface: #111318;
-  --surface-top: #13161d;
-  --surface-bottom: #0e1015;
-  --surface-alt: #171a22;
-  --surface-hover: #1e232e;
-  --input-bg: #0b0d11;
+  /* Dark Gunmetal / Charcoal Studio Surfaces */
+  --bg: #181a1e;
+  --bg-deep: #111317;
+  --bg-footer: #111316;
+  --surface: #1f2227;
+  --surface-top: #25282f;
+  --surface-bottom: #191b20;
+  --surface-alt: #282c34;
+  --surface-hover: #30353f;
+  --input-bg: #131519;
 
-  --line: #232834;
-  --line-strong: #343c4e;
-  --border: #232834;
-  --border-strong: #343c4e;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.22);
+  --border: #2d313a;
+  --border-strong: #414754;
 
   /* Crisp High-Contrast Typography */
-  --white: #f2f4f8;
-  --ink: #e2e6ed;
-  --heading-ink: #f5f7fa;
-  --ink-muted: #98a2b3;
-  --ink-subtle: #7c8596;
-  --muted: #8b94a5;
+  --white: #ffffff;
+  --ink: #ebedf2;
+  --heading-ink: #ffffff;
+  --ink-muted: #adb4c2;
+  --ink-subtle: #8890a0;
+  --muted: #939aa8;
 
-  /* Navigation & Footer Framing */
-  --nav-bg: rgba(8, 9, 12, 0.84);
-  --nav-solid-bg: #08090c;
-  --nav-border: rgba(255, 255, 255, 0.1);
-  --nav-ink: #f2f4f8;
-  --nav-muted: #98a2b3;
-  --rolebar-bg: rgba(14, 16, 21, 0.94);
+  /* Crisp White Top Header Bar + Dark Footer */
+  --nav-bg: #ffffff;
+  --nav-solid-bg: #181a1e;
+  --nav-border: rgba(25, 27, 30, 0.1);
+  --nav-ink: #181a1e;
+  --nav-muted: #646a76;
+  --rolebar-bg: #131519;
 
-  /* Electric Blue Primary Accent */
-  --accent: #0d6efd;
-  --accent-hover: #297eff;
+  /* Racing / KTM Orange Primary Accent */
+  --accent: #ff5a00;
+  --accent-hover: #ff7124;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(13, 110, 253, 0.16);
-  --accent-border: rgba(13, 110, 253, 0.5);
-  --accent-text: #6ea8fe;
+  --accent-soft: rgba(255, 90, 0, 0.16);
+  --accent-border: rgba(255, 90, 0, 0.58);
+  --accent-text: #ff7e38;
 
-  /* Motorsport Red Secondary Accent & Alerts */
-  --accent-red: #ec0000;
-  --accent-red-bright: #ff3b47;
-  --accent-red-soft: rgba(236, 0, 0, 0.16);
-  --accent-red-border: rgba(236, 0, 0, 0.52);
+  /* Secondary Sharp Crimson Alert Accent */
+  --accent-red: #e52521;
+  --accent-red-bright: #ff4742;
+  --accent-red-soft: rgba(229, 37, 33, 0.16);
+  --accent-red-border: rgba(229, 37, 33, 0.55);
 
-  --primary: #0d6efd;
-  --primary-hover: #297eff;
+  --primary: #ff5a00;
+  --primary-hover: #ff7124;
   --primary-ink: #ffffff;
-  --primary-soft: rgba(13, 110, 253, 0.16);
-  --primary-border: rgba(13, 110, 253, 0.5);
+  --primary-soft: rgba(255, 90, 0, 0.16);
+  --primary-border: rgba(255, 90, 0, 0.58);
 
-  --btn-sec-bg: rgba(255, 255, 255, 0.05);
-  --btn-sec-hover: rgba(13, 110, 253, 0.14);
+  --btn-sec-bg: rgba(255, 255, 255, 0.04);
+  --btn-sec-hover: rgba(255, 90, 0, 0.14);
 
-  /* Frosted Glass System */
-  --frost-glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.015) 100%), rgba(10, 12, 16, 0.86);
-  --frost-glass-border: 1px solid #232834;
-  --frost-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 10px 34px rgba(0, 0, 0, 0.55);
-  --frost-glass-filter: blur(16px) saturate(150%);
+  /* Studio Glass System */
+  --frost-glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.01) 100%), rgba(22, 24, 29, 0.92);
+  --frost-glass-border: 1px solid rgba(255, 255, 255, 0.12);
+  --frost-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 14px 40px rgba(0, 0, 0, 0.55);
+  --frost-glass-filter: blur(16px) saturate(140%);
 
   /* Accessible Status Tokens */
   --success: #259d63;
-  --success-text: #45db91;
-  --success-bg: rgba(37, 157, 99, 0.17);
-  --success-border: rgba(37, 157, 99, 0.48);
+  --success-text: #4be398;
+  --success-bg: rgba(37, 157, 99, 0.18);
+  --success-border: rgba(37, 157, 99, 0.5);
 
-  --warn: #e7cf85;
-  --warn-text: #f3dc93;
-  --warn-bg: rgba(94, 72, 24, 0.34);
-  --warn-border: rgba(231, 207, 133, 0.42);
+  --warn: #f0b849;
+  --warn-text: #ffd479;
+  --warn-bg: rgba(112, 78, 18, 0.36);
+  --warn-border: rgba(240, 184, 73, 0.45);
 
-  --danger: #ec0000;
-  --danger-text: #ff5c66;
-  --danger-bg: rgba(236, 0, 0, 0.16);
-  --danger-border: rgba(236, 0, 0, 0.54);
+  --danger: #e52521;
+  --danger-text: #ff6b66;
+  --danger-bg: rgba(229, 37, 33, 0.16);
+  --danger-border: rgba(229, 37, 33, 0.55);
 
-  --info: #6ea8fe;
-  --info-text: #b6d4fe;
-  --info-bg: rgba(13, 110, 253, 0.12);
-  --info-border: rgba(13, 110, 253, 0.32);
+  --info: #ff7e38;
+  --info-text: #ffb185;
+  --info-bg: rgba(255, 90, 0, 0.13);
+  --info-border: rgba(255, 90, 0, 0.38);
 
   --demo: #c2b0f7;
   --demo-text: #dfd4fc;
@@ -120,9 +120,9 @@
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Radii & Shadows */
-  --radius-sm: 6px;
-  --radius-md: 12px;
-  --radius-lg: 18px;
-  --shadow-sm: 0 6px 22px rgba(0, 0, 0, 0.42);
-  --shadow-md: 0 24px 64px rgba(0, 0, 0, 0.68);
+  --radius-sm: 2px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --shadow-sm: 0 8px 26px rgba(0, 0, 0, 0.42);
+  --shadow-md: 0 28px 72px rgba(0, 0, 0, 0.68);
 }

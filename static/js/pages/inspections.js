@@ -84,7 +84,7 @@ export async function renderInspections(container) {
       const data = await apiRequest(`/api/inspections/bookings?scope=${currentScope}`);
       if (!data.bookings.length) {
         activeBookingId = null;
-        listEl.innerHTML = `<p class="small-text muted">No bookings in '${esc(currentScope)}' view. Book a PPI from any car/bike listing or Vehicle I Want.</p>`;
+        listEl.innerHTML = `<p class="small-text muted">No bookings in '${esc(currentScope)}' view. Book a PPI from any motorcycle listing or Evaluate a Bike.</p>`;
         if (!preserveDetail && detailEl) {
           delete detailEl.dataset.loaded;
           detailEl.classList.remove("is-loading");

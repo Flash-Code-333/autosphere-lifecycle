@@ -4,6 +4,9 @@ export default defineConfig({
   define: {
     "process.env.NODE_ENV": JSON.stringify("production"),
   },
+  esbuild: {
+    jsx: "automatic",
+  },
   build: {
     outDir: "static/build",
     emptyOutDir: true,

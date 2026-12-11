@@ -1,52 +1,50 @@
 import { apiRequest, state, uploadFile } from "../api.js";
-import { esc, formatDate, formatINR, formatKm, renderBadge, renderVehicleCard, showToast, wireFavoriteButtons } from "../components.js";
+import { esc, formatDate, formatINR, formatKm, renderBadge, renderVehicleCard, showToast, wireCompareButtons, wireFavoriteButtons } from "../components.js";
 
 export async function renderVehicleWant(container) {
   container.innerHTML = `
     <div class="page-header-editorial">
       <div>
-        <span class="eyebrow-label"><span class="status-dot"></span> External Vehicle Evaluation</span>
-        <h1 class="h1" style="margin-top:10px;">Vehicle I Want</h1>
+        <span class="eyebrow-label"><span class="status-dot"></span> External Motorcycle Evaluation</span>
+        <h1 class="h1" style="margin-top:10px;">Evaluate a Bike</h1>
         <p class="muted">
-          Found a car or bike offline or on another portal? Enter its details to get an <strong>indicative estimate range</strong>
-          (not a certified valuation), view comparable platform listings, or book an independent PPI/PDI inspection.
+          Found a motorcycle offline or on another portal? Enter its details to get an <strong>indicative estimate range</strong>
+          (not a certified valuation), view comparable platform bikes, or book an independent PPI/PDI inspection.
         </p>
       </div>
     </div>
 
     <div class="grid grid-2 section-block">
       <form id="vehicle-want-form" class="card form-grid">
-        <h2 class="h2 full">External Vehicle Details</h2>
+        <h2 class="h2 full">External Motorcycle Details</h2>
+        <input type="hidden" id="vw-cat" name="category" value="bike" />
         <div class="field">
-          <label for="vw-cat">Category</label>
-          <select id="vw-cat" name="category">
-            <option value="car">Car</option>
-            <option value="bike">Bike</option>
-          </select>
+          <label>Category</label>
+          <input value="Motorcycle (2-Wheeler)" disabled />
         </div>
         <div class="field">
           <label for="vw-year">Year</label>
-          <input id="vw-year" name="year" type="number" min="1980" max="2027" value="2020" required />
+          <input id="vw-year" name="year" type="number" min="1980" max="2027" value="2021" required />
         </div>
         <div class="field">
           <label for="vw-make">Make</label>
-          <input id="vw-make" name="make" required placeholder="e.g. Hyundai, Royal Enfield" />
+          <input id="vw-make" name="make" required placeholder="e.g. KTM, Royal Enfield, Yamaha" />
         </div>
         <div class="field">
           <label for="vw-model">Model</label>
-          <input id="vw-model" name="model" required placeholder="e.g. i20, Classic 350" />
+          <input id="vw-model" name="model" required placeholder="e.g. 390 Duke, Classic 350, R15" />
         </div>
         <div class="field">
           <label for="vw-variant">Variant (optional)</label>
-          <input id="vw-variant" name="variant" placeholder="e.g. Sportz, Signals" />
+          <input id="vw-variant" name="variant" placeholder="e.g. Quickshifter+, Signals" />
         </div>
         <div class="field">
           <label for="vw-km">Odometer (km)</label>
-          <input id="vw-km" name="odometer_km" type="number" min="0" value="35000" required />
+          <input id="vw-km" name="odometer_km" type="number" min="0" value="12000" required />
         </div>
         <div class="field">
           <label for="vw-price">Seller Asking Price (₹)</label>
-          <input id="vw-price" name="asking_price" type="number" min="1000" value="650000" required />
+          <input id="vw-price" name="asking_price" type="number" min="1000" value="220000" required />
         </div>
         <div class="field">
           <label for="vw-loc">City / Location</label>
@@ -158,7 +156,7 @@ export async function renderVehicleWant(container) {
       const val = res.valuation;
       const req = res.request;
       const panel = document.getElementById("vw-result-panel");
-      const fee = req.category === "bike" ? state.publicSettings.inspection_fee_bike : state.publicSettings.inspection_fee_car;
+      const fee = state.publicSettings.inspection_fee_bike;
       panel.innerHTML = `
         <div class="card">
           <div class="flex-between">
@@ -178,16 +176,17 @@ export async function renderVehicleWant(container) {
           <div class="alert alert-warn small-text">${esc(val.limitations)}</div>
           <div class="flex-row" style="margin-top:12px;">
             <button type="button" id="vw-book-ppi-btn" class="btn btn-primary">🔍 Request PPI/PDI Inspection (${formatINR(fee)})</button>
-            <a href="/${req.category === "bike" ? "bikes" : "cars"}?make=${encodeURIComponent(req.make)}" data-link class="btn btn-secondary">Browse Similar Listings</a>
+            <a href="/bikes?make=${encodeURIComponent(req.make)}" data-link class="btn btn-secondary">Browse Similar Bikes</a>
           </div>
         </div>
         ${res.similar_listings.length ? `
           <div class="card">
-            <h3 class="h3">Similar Platform Listings</h3>
-            <div id="vw-similar-grid" class="other-grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));padding-top:72px;">${res.similar_listings.map(renderVehicleCard).join("")}</div>
+            <h3 class="h3">Similar Platform Motorcycles</h3>
+            <div id="vw-similar-grid" class="other-grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));padding-top:14px;">${res.similar_listings.map(renderVehicleCard).join("")}</div>
           </div>` : ""}
       `;
       wireFavoriteButtons(document.getElementById("vw-similar-grid"));
+      wireCompareButtons(document.getElementById("vw-similar-grid"));
       document.getElementById("vw-book-ppi-btn").addEventListener("click", async () => {
         try {
           const bk = await apiRequest("/api/inspections/bookings", {

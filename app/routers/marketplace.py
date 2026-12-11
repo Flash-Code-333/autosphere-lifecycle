@@ -31,7 +31,7 @@ def browse_listings(
     q: Optional[str] = None,
     sort: str = "newest",
     page: int = Query(1, ge=1),
-    page_size: int = Query(12, ge=1, le=50),
+    page_size: int = Query(12, ge=1, le=100),
     settings: Settings = Depends(get_settings),
 ):
     conn = get_connection(settings.database_path)

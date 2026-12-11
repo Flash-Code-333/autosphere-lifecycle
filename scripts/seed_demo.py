@@ -23,6 +23,7 @@ from app.services.intelligence import generate_smart_reminders
 
 
 DEMO_ASSETS_DIR = ROOT / "static" / "demo-assets"
+PLACEHOLDER_ADMIN_PASSWORD = "replace-with-a-unique-12-character-password"
 
 
 def resolve_demo_password(cli_password: Optional[str]) -> tuple[str, bool]:
@@ -32,6 +33,15 @@ def resolve_demo_password(cli_password: Optional[str]) -> tuple[str, bool]:
     if env_pw and env_pw != "replace-with-local-demo-password":
         return env_pw, False
     return secrets.token_urlsafe(12), True
+
+
+def resolve_admin_password(demo_password: str) -> str:
+    env_pw = os.environ.get("DEMO_ADMIN_PASSWORD", "").strip()
+    if not env_pw or env_pw == PLACEHOLDER_ADMIN_PASSWORD or len(env_pw) < 12:
+        raise RuntimeError("DEMO_ADMIN_PASSWORD must be set to a unique secret of at least 12 characters.")
+    if env_pw == demo_password:
+        raise RuntimeError("DEMO_ADMIN_PASSWORD must differ from the standard demo account password.")
+    return env_pw
 
 
 def register_demo_asset(
@@ -87,12 +97,17 @@ def main() -> None:
 
     password, was_generated = resolve_demo_password(args.password)
     pw_hash = hash_password(password)
+    try:
+        admin_pw = resolve_admin_password(password)
+        admin_hash = hash_password(admin_pw)
+    except RuntimeError:
+        admin_hash = hash_password(secrets.token_urlsafe(18))
     settings = load_settings()
     run_migrations(settings)
     now = utc_now_iso()
     today = date.today()
 
-    with db_transaction(settings.database_path) as conn:
+    with db_transaction(settings) as conn:
         if args.reset_demo:
             conn.execute("DELETE FROM vehicle_listings WHERE is_demo = 1")
             conn.execute("DELETE FROM vehicles WHERE is_demo = 1")
@@ -117,12 +132,13 @@ def main() -> None:
 
         uid: dict[str, int] = {}
         for email, name, phone_m, city, state, roles in demo_users:
+            user_pw_hash = admin_hash if "admin" in roles else pw_hash
             cur = conn.execute(
                 """
                 INSERT INTO users(email, full_name, phone_masked, city, state, password_hash, is_active, is_demo, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, 1, 1, ?, ?)
                 """,
-                (email, name, phone_m, city, state, pw_hash, now, now),
+                (email, name, phone_m, city, state, user_pw_hash, now, now),
             )
             user_id = cur.lastrowid
             uid[email] = user_id

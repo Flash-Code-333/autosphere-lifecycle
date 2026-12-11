@@ -375,7 +375,7 @@ def moderate_listing(
             document_review_state = COALESCE(?, document_review_state),
             featured = COALESCE(?, featured),
             review_notes = COALESCE(?, review_notes),
-            reviewed_by = CASE WHEN ? THEN ? ELSE reviewed_by END,
+            reviewed_by = CASE WHEN ? = 1 THEN ? ELSE reviewed_by END,
             updated_at = ?
         WHERE id = ?
         """,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
@@ -35,6 +35,15 @@ def _resolve_path(env_val: str, default_rel: str) -> Path:
     return p if p.is_absolute() else (BASE_DIR / p)
 
 
+def _normalize_database_url(raw: str) -> Optional[str]:
+    val = (raw or "").strip()
+    if not val or "[YOUR-DB-PASSWORD]" in val or "replace-with-" in val:
+        return None
+    if val.startswith("postgres://"):
+        return "postgresql://" + val[len("postgres://") :]
+    return val
+
+
 def _resolve_secret_key(app_env: str, db_path: Path) -> str:
     env_secret = os.environ.get("APP_SECRET_KEY", "").strip()
     if env_secret and env_secret != PLACEHOLDER_SECRET and len(env_secret) >= 24:
@@ -56,6 +65,10 @@ def _resolve_secret_key(app_env: str, db_path: Path) -> str:
     return generated
 
 
+def _parse_csv(raw: str) -> tuple[str, ...]:
+    return tuple(part.strip() for part in (raw or "").split(",") if part.strip())
+
+
 @dataclass(frozen=True)
 class Settings:
     app_name: str
@@ -66,6 +79,7 @@ class Settings:
     database_path: Path
     upload_dir: Path
     migrations_dir: Path
+    pg_migrations_dir: Path
     static_dir: Path
     max_upload_bytes: int
     session_ttl_hours: int
@@ -75,6 +89,16 @@ class Settings:
     default_parts_commission_rate: float
     default_inspection_commission_rate: float
     enable_demo_role_hint: bool
+    database_url: Optional[str] = None
+    supabase_url: Optional[str] = None
+    supabase_project_ref: Optional[str] = None
+    supabase_publishable_key: Optional[str] = None
+    supabase_anon_key: Optional[str] = None
+    cors_origins: tuple[str, ...] = field(default_factory=tuple)
+
+    @property
+    def is_postgres(self) -> bool:
+        return bool(self.database_url)
 
 
 def load_settings(database_path_override: Optional[Path] = None, upload_dir_override: Optional[Path] = None) -> Settings:
@@ -84,9 +108,14 @@ def load_settings(database_path_override: Optional[Path] = None, upload_dir_over
     db_path.parent.mkdir(parents=True, exist_ok=True)
     upload_dir.mkdir(parents=True, exist_ok=True)
 
+    # Keep isolated test environments strictly on their temp SQLite database unless explicitly overridden.
+    database_url = None if database_path_override is not None else _normalize_database_url(os.environ.get("DATABASE_URL", ""))
     max_mb = int(os.environ.get("MAX_UPLOAD_SIZE_MB", "5"))
+    cookie_secure_env = os.environ.get("COOKIE_SECURE", "").strip().lower()
+    cookie_secure = (cookie_secure_env == "true") if cookie_secure_env else (app_env == "production")
+
     return Settings(
-        app_name=os.environ.get("APP_NAME", "AutoSphere Lifecycle Prototype"),
+        app_name=os.environ.get("APP_NAME", "AutoSphere Moto"),
         app_env=app_env,
         app_host=os.environ.get("APP_HOST", "127.0.0.1"),
         app_port=int(os.environ.get("APP_PORT", "8000")),
@@ -94,13 +123,20 @@ def load_settings(database_path_override: Optional[Path] = None, upload_dir_over
         database_path=db_path,
         upload_dir=upload_dir,
         migrations_dir=BASE_DIR / "migrations",
+        pg_migrations_dir=BASE_DIR / "migrations_pg",
         static_dir=BASE_DIR / "static",
         max_upload_bytes=max_mb * 1024 * 1024,
         session_ttl_hours=int(os.environ.get("SESSION_TTL_HOURS", "24")),
-        cookie_secure=os.environ.get("COOKIE_SECURE", "false").lower() == "true",
+        cookie_secure=cookie_secure,
         default_inspection_fee_car=float(os.environ.get("DEFAULT_INSPECTION_FEE_CAR", "1499")),
         default_inspection_fee_bike=float(os.environ.get("DEFAULT_INSPECTION_FEE_BIKE", "699")),
         default_parts_commission_rate=float(os.environ.get("DEFAULT_PARTS_COMMISSION_RATE", "0.05")),
         default_inspection_commission_rate=float(os.environ.get("DEFAULT_INSPECTION_COMMISSION_RATE", "0.15")),
         enable_demo_role_hint=os.environ.get("ENABLE_DEMO_ROLE_HINT", "true").lower() == "true",
+        database_url=database_url,
+        supabase_url=os.environ.get("SUPABASE_URL", "").strip() or None,
+        supabase_project_ref=os.environ.get("SUPABASE_PROJECT_REF", "").strip() or None,
+        supabase_publishable_key=os.environ.get("SUPABASE_PUBLISHABLE_KEY", "").strip() or None,
+        supabase_anon_key=os.environ.get("SUPABASE_ANON_KEY", "").strip() or None,
+        cors_origins=_parse_csv(os.environ.get("CORS_ORIGINS", "")),
     )

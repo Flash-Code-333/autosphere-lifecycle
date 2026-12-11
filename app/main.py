@@ -5,11 +5,13 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import Optional
 from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import Settings, load_settings
-from app.db import run_migrations
+from app.db import check_database_health, register_database_target, run_migrations
 from app.routers import (
     admin,
     auth,
@@ -27,6 +29,7 @@ from app.routers import (
 
 def create_app(settings_override: Optional[Settings] = None) -> FastAPI:
     settings = settings_override or load_settings()
+    register_database_target(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -35,11 +38,21 @@ def create_app(settings_override: Optional[Settings] = None) -> FastAPI:
 
     app = FastAPI(
         title=settings.app_name,
-        description="Zero-cost academic prototype for the complete automotive lifecycle (Discover -> Inspect -> Buy -> Own -> Maintain -> Repair -> Resell).",
-        version="0.1.0",
+        description="Unified automotive marketplace & lifecycle platform (Discover -> Inspect -> Buy -> Own -> Maintain -> Repair -> Resell).",
+        version="1.0.0",
         lifespan=lifespan,
     )
     app.state.settings = settings
+
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
+    if settings.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(settings.cors_origins),
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+            allow_headers=["*"],
+        )
 
     @app.middleware("http")
     async def add_security_headers(request: Request, call_next):
@@ -47,6 +60,8 @@ def create_app(settings_override: Optional[Settings] = None) -> FastAPI:
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if settings.app_env == "production":
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return response
 
     @app.exception_handler(Exception)
@@ -59,7 +74,20 @@ def create_app(settings_override: Optional[Settings] = None) -> FastAPI:
 
     @app.get("/api/health")
     def health_check():
-        return {"status": "ok", "prototype": True, "app_name": settings.app_name}
+        try:
+            db_status = check_database_health(settings)
+        except Exception:
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={"status": "degraded", "database": {"connected": False}},
+            )
+        return {
+            "status": "ok",
+            "app_name": settings.app_name,
+            "environment": settings.app_env,
+            "database": db_status,
+            "supabase_configured": bool(settings.supabase_url),
+        }
 
     app.include_router(auth.router)
     app.include_router(files.router)

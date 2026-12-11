@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.4.0 — Motorcycle-Only Platform, First-Image KTM Studio UI/UX & Bike Comparison
+- Removed all car options across navigation, quick search, home filters, marketplace listings, external evaluation, parts finder, My Garage, reverse auction, and seller/admin forms so the platform UI focuses exclusively on motorcycles.
+- Redesigned the UI/UX around the first mockup screen (`02`): crisp white top header bar with solid racing-orange (`#ff5a00`) active tab, dark gunmetal studio hero with giant model watermark typography (`DUKE` / `TRIPLE` / `CLASSIC` / `RACING`), left slider/action rail, right `01-04` vertical stepper rail with orange FAB, and 4-column vertical-grid architectural sections (`02 Motor & Lineup`, `03 Bike & Compare`, `04 Own & Maintain`).
+- Implemented side-by-side **Bike Comparison** ([compare.js](file:///home/ark123/Music/autosphere-lifecycle-main/static/js/pages/compare.js)) at `/compare` supporting up to 3 motorcycles, `+ Compare` card/hero toggles, persistent selection with a floating sticky comparison dock, difference-only filtering, automatic best-value indicators, and a visual SVG price vs. odometer chart.
+
+## v0.3.0 — Dark Showroom Studio UI/UX Conversion
+- Converted the AutoSphere frontend shell (`static/react/main.jsx`, `static/index.html`), stylesheet architecture (`tokens.css`, `base.css`, `components.css`, `pages.css`, `react-theme.css`), vehicle cards (`static/js/components.js`), home page (`static/js/pages/home.js`), and inner page alignment (`vehicle_want.js`, `account.js`) into a dark automotive showroom studio UI/UX (`#06070a` studio charcoal, `#1368f5` electric blue primary CTAs/eyebrow dashes, `#ec0000` / `#ff2636` motorsport red accents).
+- Rebuilt the navigation header with the AutoSphere geometric emblem lockup (`Cars | Bikes` category links), wide-tracked uppercase centered navigation, `Explore` mega-menu, right-aligned search popover (`/`), and account indicator.
+- Replaced the home page with a full-bleed dark concrete studio hero (`static/assets/studio-hero-bg.webp`) with live car/bike stage switcher & dynamic model callout, a 4-column chamfered `Our Lineup` showcase rail with inline filtering/search, and an `About AutoSphere` diagonal split section (`static/assets/about-road-bg.webp`) with 3 vertical-divider lifecycle pillars (`PPI Verified`, `Smart Garage & Parts Finder`, `Reverse Auction`).
+- Extended `tests/test_frontend_smoke.py` to assert serving of the new WebP studio/road assets and rebuilt `static/build/app.js` and `static/build/app.css`.
+
 ## v0.2.1 — Project-Wide Audit, Security Hardening & Python 3.9+ Compatibility
 - Replaced Python 3.10+ `|` union annotations across Pydantic schemas, FastAPI routers, services, and scripts with `Optional[...]` and added `TrimmedModel` whitespace validation so the backend runs cleanly on Python 3.9+ as well as 3.11+.
 - Escaped dynamic ReportLab XML text in `app/services/pdf_report.py` to prevent PDF generation crashes on `&`, `<`, or `>` characters in defects or remarks.

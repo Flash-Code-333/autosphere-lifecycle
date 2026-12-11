@@ -110,16 +110,18 @@ def update_user_roles(
         if "inspector" in payload.roles:
             conn.execute(
                 """
-                INSERT OR IGNORE INTO inspector_profiles(user_id, employee_code, specializations_json, service_areas_json, availability_status, city, updated_at)
+                INSERT INTO inspector_profiles(user_id, employee_code, specializations_json, service_areas_json, availability_status, city, updated_at)
                 VALUES (?, ?, '["car_ppi","bike_ppi"]', '[]', 'available', ?, ?)
+                ON CONFLICT (user_id) DO NOTHING
                 """,
                 (user_id, payload.employee_code or f"INSP-{user_id:03d}", target["city"], now),
             )
         if "garage_partner" in payload.roles:
             conn.execute(
                 """
-                INSERT OR IGNORE INTO garage_partner_profiles(user_id, workshop_name, capabilities_json, service_areas_json, availability_status, city, state, updated_at)
+                INSERT INTO garage_partner_profiles(user_id, workshop_name, capabilities_json, service_areas_json, availability_status, city, state, updated_at)
                 VALUES (?, ?, '["general_ppi","brakes","engine_diagnostics"]', '[]', 'available', ?, ?, ?)
+                ON CONFLICT (user_id) DO NOTHING
                 """,
                 (user_id, f"{target['full_name']} Auto Care", target["city"], target["state"], now),
             )
@@ -127,16 +129,18 @@ def update_user_roles(
             stype = "dealer" if "dealer" in payload.roles else "individual_seller"
             conn.execute(
                 """
-                INSERT OR IGNORE INTO seller_profiles(user_id, seller_type, bio, city, state, updated_at)
+                INSERT INTO seller_profiles(user_id, seller_type, bio, city, state, updated_at)
                 VALUES (?, ?, '', ?, ?, ?)
+                ON CONFLICT (user_id) DO NOTHING
                 """,
                 (user_id, stype, target["city"], target["state"], now),
             )
         if "dealer" in payload.roles:
             conn.execute(
                 """
-                INSERT OR IGNORE INTO dealer_profiles(user_id, business_name, city, state, authorized_rep, updated_at)
+                INSERT INTO dealer_profiles(user_id, business_name, city, state, authorized_rep, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (user_id) DO NOTHING
                 """,
                 (user_id, f"{target['full_name']} Motors", target["city"], target["state"], target["full_name"], now),
             )

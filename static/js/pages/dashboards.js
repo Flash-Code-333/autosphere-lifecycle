@@ -22,7 +22,7 @@ export async function renderSellerDashboard(container) {
       <div>
         <span class="eyebrow-label"><span class="status-dot"></span> Vehicle Listing Operations</span>
         <h1 class="h1" style="margin-top:10px;">Seller / Dealer Workspace</h1>
-        <p class="muted">Submit car or bike listings for admin review, attach private ownership docs safely, and manage active listings.</p>
+        <p class="muted">Submit motorcycle listings for admin review, attach private ownership docs safely, and manage active listings.</p>
       </div>
       <button type="button" id="btn-new-listing" class="btn btn-primary">+ Submit Vehicle Listing</button>
     </div>
@@ -81,17 +81,18 @@ export async function renderSellerDashboard(container) {
   };
 
   document.getElementById("btn-new-listing").addEventListener("click", () => {
-    openModal("Submit Vehicle Listing (Requires Admin Review)", `
+    openModal("Submit Motorcycle Listing (Requires Admin Review)", `
       <form id="create-listing-form" class="form-grid">
-        <div class="field"><label>Category</label><select name="category"><option value="car">Car</option><option value="bike">Bike</option></select></div>
-        <div class="field"><label>Year</label><input name="year" type="number" min="1980" max="2027" value="2021" required/></div>
-        <div class="field"><label>Make</label><input name="make" required placeholder="e.g. Tata"/></div>
-        <div class="field"><label>Model</label><input name="model" required placeholder="e.g. Nexon"/></div>
-        <div class="field"><label>Variant</label><input name="variant" placeholder="e.g. XZ+"/></div>
-        <div class="field"><label>Odometer (km)</label><input name="odometer_km" type="number" min="0" value="24000" required/></div>
+        <input type="hidden" name="category" value="bike"/>
+        <div class="field"><label>Category</label><input value="Motorcycle (2-Wheeler)" disabled/></div>
+        <div class="field"><label>Year</label><input name="year" type="number" min="1980" max="2027" value="2022" required/></div>
+        <div class="field"><label>Make</label><input name="make" required placeholder="e.g. KTM"/></div>
+        <div class="field"><label>Model</label><input name="model" required placeholder="e.g. 390 Duke"/></div>
+        <div class="field"><label>Variant</label><input name="variant" placeholder="e.g. BS6 Quickshifter+"/></div>
+        <div class="field"><label>Odometer (km)</label><input name="odometer_km" type="number" min="0" value="8400" required/></div>
         <div class="field"><label>Fuel</label><input name="fuel_type" value="Petrol" required/></div>
         <div class="field"><label>Transmission</label><input name="transmission" value="Manual" required/></div>
-        <div class="field"><label>Asking Price (₹)</label><input name="asking_price" type="number" min="1000" value="850000" required/></div>
+        <div class="field"><label>Asking Price (₹)</label><input name="asking_price" type="number" min="1000" value="245000" required/></div>
         <div class="field"><label>City</label><input name="city" value="${esc(state.user.city || "Pune")}" required/></div>
         <div class="field"><label>State</label><input name="state" value="${esc(state.user.state || "Maharashtra")}" required/></div>
         <div class="field"><label>Masked Reg Prefix</label><input name="reg_prefix_masked" placeholder="e.g. MH-12-XX"/></div>
@@ -169,9 +170,10 @@ export async function renderPartsSellerDashboard(container) {
       <div class="field"><label>Brand</label><input name="brand" required placeholder="e.g. Bosch, TVS Girling"/></div>
       <div class="field"><label>OEM Part Number</label><input name="oem_number" placeholder="e.g. 55810M75J00"/></div>
       <div class="field"><label>Condition</label><select name="condition"><option value="new_oem">New OEM</option><option value="new_aftermarket">New Aftermarket</option><option value="refurbished">Refurbished</option><option value="used">Used</option></select></div>
-      <div class="field"><label>Vehicle Category</label><select name="vehicle_category"><option value="car">Car</option><option value="bike">Bike</option></select></div>
-      <div class="field"><label>Compatible Make</label><input name="fitment_make" required placeholder="e.g. Maruti Suzuki"/></div>
-      <div class="field"><label>Compatible Model</label><input name="fitment_model" required placeholder="e.g. Swift"/></div>
+      <input type="hidden" name="vehicle_category" value="bike"/>
+      <div class="field"><label>Vehicle Category</label><input value="Motorcycle (2-Wheeler)" disabled/></div>
+      <div class="field"><label>Compatible Make</label><input name="fitment_make" required placeholder="e.g. KTM, Royal Enfield"/></div>
+      <div class="field"><label>Compatible Model</label><input name="fitment_model" required placeholder="e.g. 390 Duke, Classic 350"/></div>
       <div class="field"><label>Fitment Confidence</label><select name="fitment_confidence"><option value="confirmed_fit">Confirmed fit</option><option value="possible_match">Possible match</option></select></div>
       <div class="field"><label>Year From</label><input name="year_from" type="number" value="2018" required/></div>
       <div class="field"><label>Year To</label><input name="year_to" type="number" value="2025" required/></div>
@@ -610,7 +612,6 @@ export async function renderAdminDashboard(container) {
           <form id="adm-settings-form" class="card form-grid section-block">
             <h2 class="h3 full">Configurable Prototype Pricing &amp; Commission Rates</h2>
             <div class="field"><label>Platform Title</label><input name="platform_title" value="${esc(map.platform_title || "")}" /></div>
-            <div class="field"><label>Car PPI Fee (₹)</label><input name="inspection_fee_car" type="number" value="${esc(map.inspection_fee_car || 1499)}" /></div>
             <div class="field"><label>Bike PPI Fee (₹)</label><input name="inspection_fee_bike" type="number" value="${esc(map.inspection_fee_bike || 699)}" /></div>
             <div class="field"><label>Parts Commission Rate (0-0.5)</label><input name="parts_commission_rate" type="number" step="0.01" value="${esc(map.parts_commission_rate || 0.05)}" /></div>
             <div class="field"><label>Inspection Commission Rate (0-0.5)</label><input name="inspection_commission_rate" type="number" step="0.01" value="${esc(map.inspection_commission_rate || 0.15)}" /></div>
@@ -643,7 +644,6 @@ export async function renderAdminDashboard(container) {
               method: "PUT",
               body: {
                 platform_title: fd.get("platform_title"),
-                inspection_fee_car: Number(fd.get("inspection_fee_car")),
                 inspection_fee_bike: Number(fd.get("inspection_fee_bike")),
                 parts_commission_rate: Number(fd.get("parts_commission_rate")),
                 inspection_commission_rate: Number(fd.get("inspection_commission_rate")),

@@ -96,6 +96,18 @@ def save_validated_file(
 
 
 def resolve_stored_path(upload_dir: Path, storage_name: str) -> Path:
+    if storage_name.startswith("demo-asset:") or storage_name.startswith("bike-asset:"):
+        asset_name = Path(storage_name.split(":", 1)[1]).name
+        demo_dir = (Path(__file__).resolve().parent.parent.parent / "static" / "demo-assets").resolve()
+        candidate = (demo_dir / asset_name).resolve()
+        if candidate.parent == demo_dir and candidate.is_file():
+            return candidate
+        bike_dir = (Path(__file__).resolve().parent.parent.parent / "static" / "bike-images").resolve()
+        bike_candidate = (bike_dir / asset_name).resolve()
+        if bike_candidate.parent == bike_dir and bike_candidate.is_file():
+            return bike_candidate
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found.")
+
     base = upload_dir.resolve()
     candidate = (base / Path(storage_name).name).resolve()
     if candidate.parent != base or not candidate.is_file():

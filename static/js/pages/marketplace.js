@@ -1,33 +1,41 @@
+import React from "react";
 import { apiRequest, state } from "../api.js";
+import { mountReact } from "../../react/mount.js";
+import BikeDetailsBento from "../../react/components/BikeDetailsBento.jsx";
 import {
   closeModal,
   esc,
   formatDate,
   formatINR,
   formatKm,
+  getCompareIds,
   openModal,
   renderBadge,
   renderEmptyState,
   renderTrustBadges,
   renderVehicleCard,
   showToast,
+  toggleCompareId,
   vehiclePlaceholderSvg,
+  wireCompareButtons,
   wireFavoriteButtons,
 } from "../components.js";
 
-export async function renderMarketplace(container, category) {
-  const title = category === "bike" ? "Motorcycles & Touring" : "Used Cars Collection";
+export async function renderMarketplace(container) {
+  const category = "bike";
+  const title = "Motorcycles & Touring";
   const urlParams = new URLSearchParams(window.location.search);
 
   container.innerHTML = `
     <div class="page-header-editorial">
       <div>
-        <span class="eyebrow-label"><span class="status-dot"></span> Verified Marketplace · ${esc(category === "bike" ? "2-Wheelers" : "4-Wheelers")}</span>
+        <span class="eyebrow-label"><span class="status-dot"></span> Verified Marketplace · 2-Wheelers</span>
         <h1 class="h1" style="margin-top:10px;">${esc(title)}</h1>
-        <p class="muted">Filter by make, model, budget, year, kilometres, fuel, transmission, and city. Demo records are clearly labelled.</p>
+        <p class="muted">Filter motorcycles by make, model, budget, year, kilometres, fuel, transmission, and city. Add up to 3 bikes to compare side-by-side.</p>
       </div>
       <div class="flex-row">
-        <a href="/vehicle-want" data-link class="btn btn-secondary">Found a ${category} elsewhere? Evaluate it</a>
+        <a href="/compare" data-link class="btn btn-primary">Compare Bikes (${getCompareIds().length}) →</a>
+        <a href="/vehicle-want" data-link class="btn btn-secondary">Found a bike elsewhere? Evaluate it</a>
       </div>
     </div>
 
@@ -35,11 +43,11 @@ export async function renderMarketplace(container, category) {
       <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
         <div class="field">
           <label for="f-q">Keyword</label>
-          <input id="f-q" name="q" value="${esc(urlParams.get("q") || "")}" placeholder="e.g. Swift, BMW, Classic 350" />
+          <input id="f-q" name="q" value="${esc(urlParams.get("q") || "")}" placeholder="e.g. KTM, Triumph, Classic 350" />
         </div>
         <div class="field">
           <label for="f-make">Make</label>
-          <input id="f-make" name="make" value="${esc(urlParams.get("make") || "")}" placeholder="e.g. Hyundai, Tata" />
+          <input id="f-make" name="make" value="${esc(urlParams.get("make") || "")}" placeholder="e.g. KTM, Royal Enfield, Yamaha" />
         </div>
         <div class="field">
           <label for="f-min-price">Min Price (₹)</label>
@@ -105,7 +113,7 @@ export async function renderMarketplace(container, category) {
   const load = async () => {
     const resEl = document.getElementById("market-results");
     const fd = new FormData(form);
-    const qs = new URLSearchParams({ category, page_size: "24" });
+    const qs = new URLSearchParams({ category, page_size: "60" });
     for (const [k, v] of fd.entries()) {
       if (String(v).trim()) qs.set(k, String(v).trim());
     }
@@ -118,6 +126,7 @@ export async function renderMarketplace(container, category) {
       const qVal = String(fd.get("q") || "").trim();
       resEl.innerHTML = data.items.map((item) => renderVehicleCard(item, { highlightQuery: qVal })).join("");
       wireFavoriteButtons(resEl);
+      wireCompareButtons(resEl);
     } catch (err) {
       resEl.innerHTML = `<div class="alert alert-danger" style="grid-column:1/-1;">${esc(err.message)}</div>`;
     }
@@ -140,11 +149,13 @@ export async function renderListingDetail(container, listingId) {
     const data = await apiRequest(`/api/listings/${listingId}`);
     const item = data.listing;
     const v = item.vehicle;
-    const fee = v.category === "bike" ? state.publicSettings.inspection_fee_bike : state.publicSettings.inspection_fee_car;
+    const fee = state.publicSettings.inspection_fee_bike;
 
     const mainVisual = item.gallery && item.gallery.length
       ? `<img src="${esc(item.gallery[0].url)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" />`
-      : vehiclePlaceholderSvg(v.category);
+      : vehiclePlaceholderSvg();
+
+    const isInCompare = getCompareIds().includes(Number(item.id));
 
     const extraThumbs = item.gallery && item.gallery.length > 1
       ? `<div class="grid grid-2" style="margin-top:16px;">${item.gallery.slice(1).map((g) => `<img src="${esc(g.url)}" alt="Additional vehicle view" style="width:100%;max-height:200px;object-fit:contain;border-radius:10px;background:var(--bg-deep);padding:8px;border:1px solid var(--border);" />`).join("")}</div>`
@@ -164,7 +175,7 @@ export async function renderListingDetail(container, listingId) {
             <nav class="breadcrumb-line" aria-label="Breadcrumb">
               <a href="/" data-link>Home</a>
               <span>/</span>
-              <a href="/${v.category === "bike" ? "bikes" : "cars"}" data-link>${v.category === "bike" ? "Bikes" : "Cars"}</a>
+              <a href="/bikes" data-link>Motorcycles</a>
               <span>/</span>
               <span>${esc(v.year)} ${esc(v.make)} ${esc(v.model)}</span>
             </nav>
@@ -183,7 +194,7 @@ export async function renderListingDetail(container, listingId) {
             <h1>${esc(v.model)} ${esc(v.variant || "")}</h1>
           </div>
 
-          <div class="photo-stage-box">
+          <div class="photo-stage-box" id="detail-model-stage">
             ${mainVisual}
           </div>
         </div>
@@ -211,81 +222,28 @@ export async function renderListingDetail(container, listingId) {
           </div>
           <div class="spec-strip-actions">
             <button type="button" id="btn-book-ppi" class="btn btn-accent btn-sm">Book PPI (${formatINR(fee)})</button>
+            <button type="button" id="btn-toggle-compare" class="btn btn-secondary btn-sm">${isInCompare ? "✓ In Comparison" : "+ Compare Bike"}</button>
             <button type="button" id="btn-chat-seller" class="btn btn-secondary btn-sm">Message Seller</button>
           </div>
         </div>
       </section>
 
-      <section class="spec-cards section-block" aria-label="Technical Details, Inspection, and Seller Trust">
-        <div class="spec-card">
-          <div class="spec-card-head">
-            <span class="spec-num">01</span>
-            <svg class="spec-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6M7 16h8"/></svg>
-          </div>
-          <div>
-            <p class="spec-lead"><strong>Specifications &amp; Vehicle History.</strong> ${esc(item.description)}</p>
-            ${extraThumbs}
-          </div>
-          <dl class="spec-dl">
-            <div><dt>Category</dt><dd>${esc(v.category.toUpperCase())}</dd></div>
-            <div><dt>Engine / Motor</dt><dd>${esc(v.engine_spec || "Not specified")}</dd></div>
-            <div><dt>Exterior Color</dt><dd>${esc(v.color || "Not specified")}</dd></div>
-            <div><dt>Masked Reg Prefix</dt><dd>${esc(v.reg_prefix_masked || "Hidden / Private")}</dd></div>
-            <div><dt>Location</dt><dd>${esc(v.city || "")}${v.state ? `, ${esc(v.state)}` : ""}</dd></div>
-            <div><dt>Listed Date</dt><dd>${formatDate(item.created_at)}</dd></div>
-          </dl>
-        </div>
-
-        <div class="spec-card">
-          <div class="spec-card-head">
-            <span class="spec-num">02</span>
-            <svg class="spec-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
-          </div>
-          <div>
-            <p class="spec-lead"><strong>PPI &amp; Listing Completeness.</strong> ${esc(item.completeness.disclaimer)}</p>
-            ${item.approved_inspection ? `
-              <div class="alert ${item.approved_inspection.recommendation === "BUY" ? "alert-success" : "alert-warn"}" style="margin-top:14px;">
-                <strong>Approved PPI Report (v${item.approved_inspection.version})</strong><br/>
-                Verdict: <strong>${esc(item.approved_inspection.recommendation)}</strong> (${esc(item.approved_inspection.report_date)})<br/>
-                <a href="/inspections?booking=${item.approved_inspection.booking_id}" data-link class="btn btn-secondary btn-sm" style="margin-top:10px;">Open Full Report</a>
-              </div>` : ""}
-          </div>
-          <div>
-            <dl class="spec-dl">
-              <div><dt>Completeness Score</dt><dd>${item.completeness.completeness_score} / 100</dd></div>
-            </dl>
-            <ul class="small-text muted" style="padding-left:18px;margin:10px 0 0;">
-              ${item.completeness.factors.map((f) => `<li>${esc(f)}</li>`).join("")}
-            </ul>
-          </div>
-        </div>
-
-        <div class="spec-card">
-          <div class="spec-card-head">
-            <span class="spec-num">03</span>
-            <span class="garage-round">${esc(sellerInitials)}</span>
-          </div>
-          <div>
-            <p class="spec-lead"><strong>${esc(item.seller.display_name)}</strong> (${esc(item.seller.seller_type.replaceAll("_", " "))}) — ${esc(item.seller.city || "")}</p>
-            <p class="small-text muted" style="margin-top:8px;">Badges strictly describe checked records — separate from seller reputation.</p>
-            <div class="flex-row" style="margin-top:12px;">${renderTrustBadges(item.seller.verified_badges)}</div>
-          </div>
-          <div>
-            <dl class="spec-dl">
-              <div><dt>Seller Rating</dt><dd>${item.seller.reputation.rating_avg ? `${item.seller.reputation.rating_avg} / 5` : "No ratings yet"}</dd></div>
-              <div><dt>Reviews / Orders</dt><dd>${item.seller.reputation.review_count} reviews · ${item.seller.reputation.completed_orders} simulated</dd></div>
-            </dl>
-            <div class="flex-row" style="margin-top:16px;">
-              <button type="button" id="btn-add-to-garage" class="btn btn-secondary btn-sm">+ Add to My Garage</button>
-              <a href="/parts?vehicle_category=${esc(v.category)}&make=${encodeURIComponent(v.make)}&model=${encodeURIComponent(v.model)}&year=${v.year}" data-link class="btn btn-secondary btn-sm">Compatible Parts</a>
-              <button type="button" id="btn-report-listing" class="btn btn-ghost btn-sm">Report</button>
-            </div>
-          </div>
-        </div>
-      </section>
+      <section id="detail-magic-bento" class="section-block" aria-label="Technical Details, Inspection, and Seller Trust"></section>
     `;
 
-    document.getElementById("btn-book-ppi").addEventListener("click", () => {
+    const handleToggleCompare = () => {
+      const res = toggleCompareId(item.id);
+      if (res.limitHit) {
+        showToast("Compare up to 3 motorcycles at once. Remove one from the comparison bar first.", "error");
+        return res;
+      }
+      const btn = document.getElementById("btn-toggle-compare");
+      if (btn) btn.textContent = res.selected ? "✓ In Comparison" : "+ Compare Bike";
+      renderBento(res.selected);
+      return res;
+    };
+
+    const openBookPpiModal = () => {
       if (!state.user) {
         showToast("Please sign in first to book an inspection.", "error");
         window.appNavigate("/account");
@@ -351,9 +309,9 @@ export async function renderListingDetail(container, listingId) {
           }
         });
       });
-    });
+    };
 
-    document.getElementById("btn-chat-seller").addEventListener("click", async () => {
+    const handleChatSeller = async () => {
       if (!state.user) {
         showToast("Please sign in to message the seller.", "error");
         window.appNavigate("/account");
@@ -377,9 +335,9 @@ export async function renderListingDetail(container, listingId) {
       } catch (err) {
         showToast(err.message, "error");
       }
-    });
+    };
 
-    document.getElementById("btn-add-to-garage").addEventListener("click", async () => {
+    const handleAddToGarage = async () => {
       if (!state.user) {
         showToast("Sign in to add vehicles to My Garage.", "error");
         window.appNavigate("/account");
@@ -395,9 +353,9 @@ export async function renderListingDetail(container, listingId) {
       } catch (err) {
         showToast(err.message, "error");
       }
-    });
+    };
 
-    document.getElementById("btn-report-listing").addEventListener("click", () => {
+    const openReportModal = () => {
       if (!state.user) {
         showToast("Sign in to report a listing.", "error");
         return;
@@ -430,7 +388,31 @@ export async function renderListingDetail(container, listingId) {
           }
         });
       });
-    });
+    };
+
+    const bentoHost = document.getElementById("detail-magic-bento");
+    function renderBento(cmpSelected) {
+      if (!bentoHost) return;
+      mountReact(
+        bentoHost,
+        React.createElement(BikeDetailsBento, {
+          item,
+          fee,
+          isInCompare: cmpSelected,
+          onBookPpi: openBookPpiModal,
+          onToggleCompare: handleToggleCompare,
+          onChatSeller: handleChatSeller,
+          onAddToGarage: handleAddToGarage,
+          onReportListing: openReportModal,
+          onNavigate: (to) => window.appNavigate?.(to),
+        })
+      );
+    }
+    renderBento(isInCompare);
+
+    document.getElementById("btn-toggle-compare").addEventListener("click", handleToggleCompare);
+    document.getElementById("btn-book-ppi").addEventListener("click", openBookPpiModal);
+    document.getElementById("btn-chat-seller").addEventListener("click", handleChatSeller);
   } catch (err) {
     container.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
   }

@@ -16,15 +16,37 @@ class FrontendAndSmokeTests(unittest.TestCase):
 
     def test_spa_routes_and_static_assets_served(self) -> None:
         client = ASGITestClient(self.app)
-        for route in ["/", "/cars", "/bikes", "/vehicle-want", "/inspections", "/garage", "/parts", "/reverse-auction", "/messages", "/account", "/dashboard/admin"]:
+        for route in ["/", "/bikes", "/compare", "/vehicle-want", "/inspections", "/garage", "/parts", "/reverse-auction", "/messages", "/account", "/dashboard/admin"]:
             res = client.get(route)
             self.assertEqual(res.status_code, 200, f"Route {route} failed")
             self.assertIn('/static/build/app.js', res.text)
             self.assertEqual(res.headers.get("x-content-type-options"), "nosniff")
 
-        for asset in ["/static/build/app.js", "/static/build/app.css", "/static/js/api.js", "/static/js/components.js"]:
+        for asset in [
+            "/static/build/app.js",
+            "/static/build/app.css",
+            "/static/js/api.js",
+            "/static/js/components.js",
+            "/static/assets/studio-hero-bg.webp",
+            "/static/assets/about-road-bg.webp",
+            "/static/brand-logos/ktm.svg",
+            "/static/brand-logos/triumph.svg",
+            "/static/brand-logos/royal-enfield.svg",
+            "/static/brand-logos/yamaha.svg",
+            "/static/brand-logos/ducati.svg",
+            "/static/brand-logos/kawasaki.svg",
+            "/static/brand-logos/bmw.svg",
+            "/static/brand-logos/honda.svg",
+            "/static/brand-logos/suzuki.svg",
+            "/static/brand-logos/aprilia.svg",
+        ]:
             res = client.get(asset)
             self.assertEqual(res.status_code, 200, f"Asset {asset} failed")
+
+        health = client.get("/api/health")
+        self.assertEqual(health.status_code, 200)
+        self.assertEqual(health.json()["status"], "ok")
+        self.assertTrue(health.json()["database"]["connected"])
 
         api_missing = client.get("/api/does-not-exist")
         self.assertEqual(api_missing.status_code, 404)

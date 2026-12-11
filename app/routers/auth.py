@@ -124,7 +124,7 @@ def login(payload: LoginRequest, response: Response, settings: Settings = Depend
     conn = get_connection(settings.database_path)
     try:
         row = conn.execute(
-            "SELECT id, password_hash, is_active FROM users WHERE email = ?",
+            "SELECT id, password_hash, is_active FROM users WHERE LOWER(email) = LOWER(?)",
             (payload.email,),
         ).fetchone()
         if not row or not verify_password(payload.password, row["password_hash"]):

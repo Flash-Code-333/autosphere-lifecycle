@@ -12,32 +12,6 @@ function safeParseList(raw) {
 
 export async function renderAccount(container, onAuthChanged) {
   if (!state.user) {
-    let demoAccountsHtml = "";
-    try {
-      const demo = await apiRequest("/api/auth/demo-accounts");
-      if (demo.enabled && demo.accounts.length) {
-        demoAccountsHtml = `
-          <div class="card section-block">
-            <div class="flex-between">
-              <h2 class="h3">Seeded Demo Prototype Accounts (Click Email to Pre-fill)</h2>
-              ${renderBadge("DEMO METADATA ONLY", "demo", "◈")}
-            </div>
-            <p class="small-text muted">Passwords are never embedded in source code; use the local password configured when running <code>scripts/seed_demo.py</code>.</p>
-            <div class="flex-row" style="margin-top:8px;">
-              ${demo.accounts
-            .map(
-              (a) => `<button type="button" class="btn btn-secondary btn-sm demo-fill-btn" data-email="${esc(a.email)}">
-                    ${esc(a.full_name)} (${esc(a.roles.join(", "))})
-                  </button>`
-            )
-            .join("")}
-            </div>
-          </div>`;
-      }
-    } catch {
-      demoAccountsHtml = "";
-    }
-
     container.innerHTML = `
       <div class="page-header-editorial">
         <div>
@@ -46,11 +20,10 @@ export async function renderAccount(container, onAuthChanged) {
           <p class="muted">Access your garage, inspection bookings, reverse auctions, messages, and role dashboards.</p>
         </div>
       </div>
-      ${demoAccountsHtml}
       <div class="grid grid-2">
         <form id="login-form" class="card form-grid">
           <h2 class="h2 full">Sign In</h2>
-          <div class="field full"><label for="login-email">Email</label><input id="login-email" name="email" type="email" required /></div>
+          <div class="field full"><label for="login-email">Username or Email</label><input id="login-email" name="email" type="text" placeholder="admin or email@example.com" required /></div>
           <div class="field full"><label for="login-pass">Password</label><input id="login-pass" name="password" type="password" required /></div>
           <div class="field full"><button type="submit" class="btn btn-primary">Sign In</button></div>
         </form>
@@ -77,13 +50,6 @@ export async function renderAccount(container, onAuthChanged) {
         </form>
       </div>
     `;
-
-    container.querySelectorAll(".demo-fill-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.getElementById("login-email").value = btn.dataset.email;
-        document.getElementById("login-pass").focus();
-      });
-    });
 
     document.getElementById("login-form").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -147,11 +113,12 @@ export async function renderAccount(container, onAuthChanged) {
   }
 
   container.innerHTML = `
-    <div class="flex-between section-block">
+    <div class="page-header-editorial">
       <div>
-        <h1 class="h1">${esc(u.full_name)}</h1>
+        <span class="eyebrow-label"><span class="status-dot"></span> Member Profile &amp; Trust</span>
+        <h1 class="h1" style="margin-top:10px;">${esc(u.full_name)}</h1>
         <p class="muted">${esc(u.email)} • Roles: ${u.roles.map((r) => renderBadge(r, "info", "•")).join(" ")}</p>
-        <div class="flex-row">${renderTrustBadges(u.verified_badges)}</div>
+        <div class="flex-row" style="margin-top:10px;">${renderTrustBadges(u.verified_badges)}</div>
       </div>
       <button type="button" id="btn-logout" class="btn btn-secondary">Sign Out</button>
     </div>

@@ -28,39 +28,34 @@ export async function renderPartsFinder(container) {
   container.innerHTML = `
     <div class="page-header-editorial">
       <div>
-        <span class="eyebrow-label"><span class="status-dot"></span> Compatibility &amp; OEM Fitment</span>
-        <h1 class="h1" style="margin-top:10px;">Smart Parts Finder</h1>
-        <p class="muted">Auto-filter from My Garage, compare OEM vs Aftermarket vs Used prices, inspect system zones, or check assistive image cues.</p>
+        <span class="eyebrow-label"><span class="status-dot"></span> Motorcycle Compatibility &amp; OEM Fitment</span>
+        <h1 class="h1" style="margin-top:10px;">Motorcycle Parts Finder</h1>
+        <p class="muted">Auto-filter from My Garage, compare OEM vs Aftermarket vs Used prices, inspect 2-wheeler system zones, or check assistive image cues.</p>
       </div>
       <a href="/reverse-auction" data-link class="btn btn-primary">Can't find it? Post Reverse Auction Request</a>
     </div>
 
     <div class="grid grid-2 section-block" style="grid-template-columns:1.2fr 1fr;align-items:start;">
       <form id="parts-filter-form" class="card form-grid">
+        <input type="hidden" id="p-cat" name="vehicle_category" value="bike" />
         <div class="field full">
-          <label for="p-gv">Auto-Filter by My Garage Vehicle</label>
+          <label for="p-gv">Auto-Filter by My Garage Motorcycle</label>
           <select id="p-gv" name="garage_vehicle_id">
             <option value="">-- Optional: Select from My Garage --</option>
             ${garageVehicles
+              .filter((gv) => gv.vehicle.category === "bike")
               .map(
                 (gv) => `<option value="${gv.garage_vehicle.id}" ${String(gv.garage_vehicle.id) === qs.get("garage_vehicle_id") ? "selected" : ""}>
-                  ${esc(gv.vehicle.year)} ${esc(gv.vehicle.make)} ${esc(gv.vehicle.model)} (${esc(gv.vehicle.category)})
+                  ${esc(gv.vehicle.year)} ${esc(gv.vehicle.make)} ${esc(gv.vehicle.model)}
                 </option>`
               )
               .join("")}
           </select>
         </div>
-        <div class="field">
-          <label for="p-cat">Vehicle Category</label>
-          <select id="p-cat" name="vehicle_category">
-            <option value="">Cars &amp; Bikes</option>
-            <option value="car" ${qs.get("vehicle_category") === "car" ? "selected" : ""}>Car</option>
-            <option value="bike" ${qs.get("vehicle_category") === "bike" ? "selected" : ""}>Bike</option>
-          </select>
-        </div>
-        <div class="field"><label for="p-make">Make</label><input id="p-make" name="make" value="${esc(qs.get("make") || "")}" placeholder="e.g. Maruti Suzuki" /></div>
-        <div class="field"><label for="p-model">Model</label><input id="p-model" name="model" value="${esc(qs.get("model") || "")}" placeholder="e.g. Swift" /></div>
-        <div class="field"><label for="p-year">Year</label><input id="p-year" name="year" type="number" value="${esc(qs.get("year") || "")}" placeholder="e.g. 2021" /></div>
+        <div class="field"><label>Category</label><input value="Motorcycle (2-Wheeler)" disabled /></div>
+        <div class="field"><label for="p-make">Make</label><input id="p-make" name="make" value="${esc(qs.get("make") || "")}" placeholder="e.g. KTM, Royal Enfield" /></div>
+        <div class="field"><label for="p-model">Model</label><input id="p-model" name="model" value="${esc(qs.get("model") || "")}" placeholder="e.g. 390 Duke, Classic 350" /></div>
+        <div class="field"><label for="p-year">Year</label><input id="p-year" name="year" type="number" value="${esc(qs.get("year") || "")}" placeholder="e.g. 2022" /></div>
         <div class="field"><label for="p-oem">OEM Part Number</label><input id="p-oem" name="oem_number" placeholder="e.g. 55810M75J00" /></div>
         <div class="field">
           <label for="p-cond">Condition</label>
@@ -89,9 +84,8 @@ export async function renderPartsFinder(container) {
   `;
 
   const renderDiagram = () => {
-    const cat = document.getElementById("p-cat").value || "car";
     const host = document.getElementById("parts-diagram-host");
-    host.innerHTML = renderPartsDiagramSvg(cat, activeZone);
+    host.innerHTML = renderPartsDiagramSvg("bike", activeZone);
     host.querySelectorAll("[data-zone]").forEach((el) => {
       const selectZone = () => {
         activeZone = el.dataset.zone;

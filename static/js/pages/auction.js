@@ -299,13 +299,14 @@ export async function renderReverseAuction(container) {
           <label>Auto-fill from My Garage (optional)</label>
           <select id="ra-gv-pick" name="garage_vehicle_id">
             <option value="">-- Enter manually --</option>
-            ${garageVehicles.map((gv) => `<option value="${gv.garage_vehicle.id}" data-cat="${esc(gv.vehicle.category)}" data-make="${esc(gv.vehicle.make)}" data-model="${esc(gv.vehicle.model)}" data-year="${gv.vehicle.year}">${esc(gv.vehicle.year)} ${esc(gv.vehicle.make)} ${esc(gv.vehicle.model)}</option>`).join("")}
+            ${garageVehicles.filter((gv) => gv.vehicle.category === "bike").map((gv) => `<option value="${gv.garage_vehicle.id}" data-cat="bike" data-make="${esc(gv.vehicle.make)}" data-model="${esc(gv.vehicle.model)}" data-year="${gv.vehicle.year}">${esc(gv.vehicle.year)} ${esc(gv.vehicle.make)} ${esc(gv.vehicle.model)}</option>`).join("")}
           </select>
         </div>
-        <div class="field"><label>Category</label><select id="ra-cat" name="vehicle_category"><option value="car">Car</option><option value="bike">Bike</option></select></div>
-        <div class="field"><label>Year</label><input id="ra-year" name="year" type="number" value="2021" required/></div>
-        <div class="field"><label>Make</label><input id="ra-make" name="make" required placeholder="e.g. Maruti Suzuki"/></div>
-        <div class="field"><label>Model</label><input id="ra-model" name="model" required placeholder="e.g. Swift"/></div>
+        <input type="hidden" id="ra-cat" name="vehicle_category" value="bike"/>
+        <div class="field"><label>Category</label><input value="Motorcycle (2-Wheeler)" disabled/></div>
+        <div class="field"><label>Year</label><input id="ra-year" name="year" type="number" value="2022" required/></div>
+        <div class="field"><label>Make</label><input id="ra-make" name="make" required placeholder="e.g. KTM, Royal Enfield"/></div>
+        <div class="field"><label>Model</label><input id="ra-model" name="model" required placeholder="e.g. 390 Duke, Classic 350"/></div>
         <div class="field"><label>Part Name</label><input name="part_name" required placeholder="e.g. Front Brake Pad Set"/></div>
         <div class="field"><label>Part Category</label><input name="part_category" required value="Brakes"/></div>
         <div class="field"><label>OEM Number (optional)</label><input name="oem_number"/></div>
