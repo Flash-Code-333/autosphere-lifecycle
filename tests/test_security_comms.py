@@ -54,6 +54,8 @@ class SecurityAndCommsTests(unittest.TestCase):
         # Block prevents further messages
         self.assertEqual(b.post(f"/api/conversations/{conv_id}/block?block=true").status_code, 200)
         self.assertEqual(a.post(f"/api/conversations/{conv_id}/messages", json_body={"body": "After block"}).status_code, 403)
+        self.assertEqual(a.post(f"/api/conversations/{conv_id}/block?block=true").status_code, 403)
+        self.assertEqual(b.post(f"/api/conversations/{conv_id}/block?block=false").status_code, 200)
 
 
 if __name__ == "__main__":
