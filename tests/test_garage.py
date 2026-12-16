@@ -52,14 +52,22 @@ class GarageTests(unittest.TestCase):
         )
 
         # Provider-verified service by garage partner
+        provider_attachment = partner.post(
+            "/api/files/upload",
+            files={"file": ("service.png", tiny_png_bytes(), "image/png")},
+            form_data={"visibility": "garage_doc"},
+        ).json()["file"]["id"]
         pv = partner.post(
             f"/api/garage/vehicles/{gv_id}/services/provider-verified",
             json_body={
                 "service_date": "2026-11-10", "odometer_km": 13500, "workshop_name": "Trusted Garage",
                 "work_performed": "Periodic oil change & brake check", "total_cost": 2550,
+                "attachment_file_id": provider_attachment,
             },
         )
         self.assertEqual(pv.status_code, 201)
+        self.assertEqual(owner.get(f"/api/files/{provider_attachment}").status_code, 200)
+        self.assertEqual(ASGITestClient(self.app).get(f"/api/files/{provider_attachment}").status_code, 403)
 
         detail = owner.get(f"/api/garage/vehicles/{gv_id}").json()
         self.assertEqual(detail["health_summary"]["verified_service_count"], 1)
