@@ -70,7 +70,7 @@ export async function renderHome(container) {
           </div>
         </div>
         <div class="moto-hero-caption" id="hero-caption">
-          <p class="moto-hero-model-line">AUTOSPHERE MOTORCYCLES</p>
+          <h1 class="moto-hero-model-line">AUTOSPHERE MOTORCYCLES</h1>
         </div>
       </div>
 
@@ -91,7 +91,7 @@ export async function renderHome(container) {
         </div>
         <div class="arch-title-block">
           <h2 id="lineup-title">Motor <span>&amp;</span> Lineup</h2>
-          <p>Browse inspected motorcycles across naked streetfighters, supersports, and classic cruisers. Select up to 3 bikes to compare side-by-side.</p>
+          <p>Top 5 flagship motorcycles across naked streetfighters, supersports, and classic cruisers. Select up to 3 bikes to compare side-by-side.</p>
         </div>
         <a href="/bikes" data-link class="btn btn-secondary btn-sm">All Bikes →</a>
       </div>
@@ -123,6 +123,7 @@ export async function renderHome(container) {
       <div id="home-bikes-grid" class="other-grid">
         <div class="state-box" style="grid-column:1/-1;"><div class="spinner"></div><p>Loading motorcycles...</p></div>
       </div>
+      <div id="home-lineup-more" class="flex-between" style="margin-top:22px;" hidden></div>
     </section>
 
     <section id="home-compare-section" class="arch-section" aria-labelledby="compare-sec-title">
@@ -227,6 +228,7 @@ export async function renderHome(container) {
   const heroRailCompare = document.getElementById("hero-rail-compare");
   const heroRailFav = document.getElementById("hero-rail-fav");
   const bikesGrid = document.getElementById("home-bikes-grid");
+  const lineupMore = document.getElementById("home-lineup-more");
   const lineupCount = document.getElementById("lineup-count");
   const searchInput = document.getElementById("hs-q");
   const clearBtn = document.getElementById("hs-clear-btn");
@@ -311,7 +313,7 @@ export async function renderHome(container) {
     const inFav = getFavorites().includes(item.id);
 
     heroCaption.innerHTML = `
-      <p class="moto-hero-model-line">${esc(`${v.make} ${v.model}`.toUpperCase())}</p>
+      <h1 class="moto-hero-model-line">${esc(`${v.make} ${v.model}`.toUpperCase())}</h1>
       <div class="moto-hero-sub-meta">
         <span class="moto-hero-price">${formatINR(item.asking_price)} · ${esc(v.year)} · ${formatKm(v.odometer_km)}</span>
         ${item.approved_inspection ? renderBadge(`PPI ${item.approved_inspection.recommendation}`, "success", "✓") : ""}
@@ -375,6 +377,8 @@ export async function renderHome(container) {
   document.getElementById("hero-prev-btn")?.addEventListener("click", () => renderHeroBike(activeHeroIdx - 1));
   document.getElementById("hero-next-btn")?.addEventListener("click", () => renderHeroBike(activeHeroIdx + 1));
 
+  const LINEUP_LIMIT = 5;
+
   const applyBikeFilters = () => {
     const isFiltering = Boolean(searchTerm.trim() || activeChip !== "all");
     clearBtn.hidden = !isFiltering;
@@ -391,27 +395,48 @@ export async function renderHome(container) {
       return true;
     });
 
+    const topMatches = matches.slice(0, LINEUP_LIMIT);
+
     if (lineupCount) {
-      lineupCount.textContent = `${matches.length} motorcycle${matches.length === 1 ? "" : "s"}`;
+      lineupCount.textContent = matches.length > LINEUP_LIMIT
+        ? `Top ${topMatches.length} of ${matches.length} motorcycles`
+        : `${topMatches.length} motorcycle${topMatches.length === 1 ? "" : "s"}`;
     }
 
-    if (!matches.length) {
+    if (!topMatches.length) {
       bikesGrid.innerHTML = `<div style="grid-column:1/-1;">${renderEmptyState(
         "No matching motorcycles",
         "Try resetting filters or evaluate an external motorcycle directly.",
         `<a href="/vehicle-want" data-link class="btn btn-primary btn-sm">Evaluate External Bike →</a>`
       )}</div>`;
+      if (lineupMore) lineupMore.hidden = true;
       return;
     }
 
-    bikesGrid.innerHTML = matches.map((m) => renderVehicleCard(m, { highlightQuery: searchTerm.trim() })).join("");
+    bikesGrid.innerHTML = topMatches.map((m) => renderVehicleCard(m, { highlightQuery: searchTerm.trim() })).join("");
     wireFavoriteButtons(bikesGrid);
     wireCompareButtons(bikesGrid);
+
+    if (lineupMore) {
+      if (matches.length > LINEUP_LIMIT) {
+        const targetHref = searchTerm.trim() ? `/bikes?q=${encodeURIComponent(searchTerm.trim())}` : "/bikes";
+        lineupMore.hidden = false;
+        lineupMore.innerHTML = `
+          <span class="small-text muted">Showing the top ${topMatches.length} flagship matches out of ${matches.length} approved motorcycles.</span>
+          <a href="${targetHref}" data-link class="btn btn-secondary btn-sm">Explore All ${matches.length} Motorcycles →</a>
+        `;
+      } else {
+        lineupMore.hidden = true;
+        lineupMore.innerHTML = "";
+      }
+    }
   };
 
+  let searchTimer = null;
   searchInput.addEventListener("input", (e) => {
     searchTerm = e.target.value;
-    applyBikeFilters();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(applyBikeFilters, 60);
   });
 
   container.querySelectorAll("[data-chip]").forEach((chip) => {
@@ -454,9 +479,11 @@ export async function renderHome(container) {
 
     const paintWidget = () => {
       const b1 = allBikes.find((b) => b.id === Number(leftId)) || allBikes[0];
-      const b2 = allBikes.find((b) => b.id === Number(rightId)) || allBikes[1];
+      const b2 = allBikes.find((b) => b.id === Number(rightId)) || allBikes[1] || allBikes[0];
       const minPrice = Math.min(Number(b1.asking_price), Number(b2.asking_price));
       const minKm = Math.min(Number(b1.vehicle.odometer_km), Number(b2.vehicle.odometer_km));
+      const hasDistinctPrice = new Set([Number(b1.asking_price), Number(b2.asking_price)]).size > 1;
+      const hasDistinctKm = new Set([Number(b1.vehicle.odometer_km), Number(b2.vehicle.odometer_km)]).size > 1;
 
       quickCompareHost.innerHTML = `
         <div class="grid grid-2" style="margin-bottom:18px;">
@@ -492,13 +519,13 @@ export async function renderHome(container) {
             <tbody>
               <tr class="cmp-row-diff">
                 <td class="cmp-metric-col">Asking Price</td>
-                <td class="tabular"><strong>${formatINR(b1.asking_price)}</strong>${Number(b1.asking_price) === minPrice ? `<span class="cmp-winner">Lower</span>` : ""}</td>
-                <td class="tabular"><strong>${formatINR(b2.asking_price)}</strong>${Number(b2.asking_price) === minPrice ? `<span class="cmp-winner">Lower</span>` : ""}</td>
+                <td class="tabular"><strong>${formatINR(b1.asking_price)}</strong>${hasDistinctPrice && Number(b1.asking_price) === minPrice ? `<span class="cmp-winner">Lower</span>` : ""}</td>
+                <td class="tabular"><strong>${formatINR(b2.asking_price)}</strong>${hasDistinctPrice && Number(b2.asking_price) === minPrice ? `<span class="cmp-winner">Lower</span>` : ""}</td>
               </tr>
               <tr class="cmp-row-diff">
                 <td class="cmp-metric-col">Year &amp; Odometer</td>
-                <td class="tabular">${esc(b1.vehicle.year)} · ${formatKm(b1.vehicle.odometer_km)}${Number(b1.vehicle.odometer_km) === minKm ? `<span class="cmp-winner">Less Km</span>` : ""}</td>
-                <td class="tabular">${esc(b2.vehicle.year)} · ${formatKm(b2.vehicle.odometer_km)}${Number(b2.vehicle.odometer_km) === minKm ? `<span class="cmp-winner">Less Km</span>` : ""}</td>
+                <td class="tabular">${esc(b1.vehicle.year)} · ${formatKm(b1.vehicle.odometer_km)}${hasDistinctKm && Number(b1.vehicle.odometer_km) === minKm ? `<span class="cmp-winner">Less Km</span>` : ""}</td>
+                <td class="tabular">${esc(b2.vehicle.year)} · ${formatKm(b2.vehicle.odometer_km)}${hasDistinctKm && Number(b2.vehicle.odometer_km) === minKm ? `<span class="cmp-winner">Less Km</span>` : ""}</td>
               </tr>
               <tr class="cmp-row-diff">
                 <td class="cmp-metric-col">Engine / Spec</td>
@@ -539,7 +566,7 @@ export async function renderHome(container) {
   }
 
   try {
-    const data = await apiRequest("/api/listings?category=bike&page_size=60");
+    const data = await apiRequest("/api/listings?category=bike&page_size=50");
     allBikes = data.items || [];
 
     if (!allBikes.length) {

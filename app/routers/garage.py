@@ -10,6 +10,7 @@ from app.schemas import (
     DocumentCreateRequest,
     ExpenseCreateRequest,
     GarageVehicleCreateRequest,
+    GarageVehicleUpdateRequest,
     ReminderCreateRequest,
     ReminderStatusRequest,
     ReplacementCreateRequest,
@@ -20,9 +21,12 @@ from app.services.garage import (
     _require_garage_owner,
     add_garage_vehicle,
     add_service_record,
+    delete_garage_record,
+    delete_garage_vehicle,
     get_garage_vehicle_detail,
     get_shared_resale_summary,
     toggle_resale_share,
+    update_garage_vehicle,
 )
 
 router = APIRouter(prefix="/api/garage", tags=["garage"])
@@ -66,6 +70,27 @@ def get_garage_vehicle(
         return get_garage_vehicle_detail(conn, garage_vehicle_id, user)
     finally:
         conn.close()
+
+
+@router.patch("/vehicles/{garage_vehicle_id}")
+def edit_garage_vehicle(
+    garage_vehicle_id: int,
+    payload: GarageVehicleUpdateRequest,
+    user: dict = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+):
+    with db_transaction(settings.database_path) as conn:
+        return update_garage_vehicle(conn, garage_vehicle_id, payload.model_dump(exclude_unset=True), user)
+
+
+@router.delete("/vehicles/{garage_vehicle_id}")
+def remove_garage_vehicle(
+    garage_vehicle_id: int,
+    user: dict = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+):
+    with db_transaction(settings.database_path) as conn:
+        return delete_garage_vehicle(conn, garage_vehicle_id, user)
 
 
 @router.post("/vehicles/{garage_vehicle_id}/services", status_code=status.HTTP_201_CREATED)
@@ -283,3 +308,53 @@ def read_shared_summary(
         return get_shared_resale_summary(conn, share_token)
     finally:
         conn.close()
+
+
+@router.delete("/services/{record_id}")
+def remove_service_record(
+    record_id: int,
+    user: dict = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+):
+    with db_transaction(settings.database_path) as conn:
+        return delete_garage_record(conn, "services", record_id, user)
+
+
+@router.delete("/replacements/{record_id}")
+def remove_replacement_record(
+    record_id: int,
+    user: dict = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+):
+    with db_transaction(settings.database_path) as conn:
+        return delete_garage_record(conn, "replacements", record_id, user)
+
+
+@router.delete("/reminders/{record_id}")
+def remove_reminder_record(
+    record_id: int,
+    user: dict = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+):
+    with db_transaction(settings.database_path) as conn:
+        return delete_garage_record(conn, "reminders", record_id, user)
+
+
+@router.delete("/expenses/{record_id}")
+def remove_expense_record(
+    record_id: int,
+    user: dict = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+):
+    with db_transaction(settings.database_path) as conn:
+        return delete_garage_record(conn, "expenses", record_id, user)
+
+
+@router.delete("/documents/{record_id}")
+def remove_document_record(
+    record_id: int,
+    user: dict = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+):
+    with db_transaction(settings.database_path) as conn:
+        return delete_garage_record(conn, "documents", record_id, user)

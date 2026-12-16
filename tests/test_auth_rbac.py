@@ -58,13 +58,24 @@ class AuthRbacTests(unittest.TestCase):
             cust.post(
                 "/api/listings",
                 json_body={
-                    "category": "car", "make": "Tata", "model": "Tiago", "year": 2021,
+                    "category": "bike", "make": "TVS", "model": "Apache RTR 200", "year": 2021,
                     "fuel_type": "Petrol", "transmission": "Manual", "odometer_km": 10000,
-                    "city": "Pune", "state": "MH", "asking_price": 450000,
+                    "city": "Pune", "state": "MH", "asking_price": 115000,
                     "description": "Unauthorized customer listing attempt",
                 },
             ).status_code,
             403,
+        )
+        # Non-bike category ('car') must be rejected cleanly
+        self.assertEqual(
+            cust.post(
+                "/api/vehicle-want/preview",
+                json_body={
+                    "category": "car", "make": "Maruti Suzuki", "model": "Swift", "year": 2021,
+                    "odometer_km": 20000, "asking_price": 500000, "location": "Pune",
+                },
+            ).status_code,
+            422,
         )
         self.assertEqual(
             cust.post(
@@ -82,7 +93,7 @@ class AuthRbacTests(unittest.TestCase):
         seller.post("/api/auth/register", json_body={"email": "sel@test.local", "full_name": "Seller", "password": "Password!123", "role": "individual_seller"})
 
         png = tiny_png_bytes()
-        pub_up = seller.post("/api/files/upload", files={"file": ("car.png", png, "image/png")}, form_data={"visibility": "public_listing"})
+        pub_up = seller.post("/api/files/upload", files={"file": ("bike.png", png, "image/png")}, form_data={"visibility": "public_listing"})
         priv_up = seller.post("/api/files/upload", files={"file": ("rc.png", png, "image/png")}, form_data={"visibility": "private_doc"})
         self.assertEqual(pub_up.status_code, 201)
         self.assertEqual(priv_up.status_code, 201)
@@ -92,10 +103,10 @@ class AuthRbacTests(unittest.TestCase):
         lst = seller.post(
             "/api/listings",
             json_body={
-                "category": "car", "make": "Honda", "model": "Jazz", "year": 2020,
-                "fuel_type": "Petrol", "transmission": "Manual", "odometer_km": 22000,
-                "city": "Pune", "state": "Maharashtra", "asking_price": 610000,
-                "description": "Clean Honda Jazz with private RC attached.",
+                "category": "bike", "make": "Honda", "model": "CB350", "year": 2022,
+                "fuel_type": "Petrol", "transmission": "Manual", "odometer_km": 11000,
+                "city": "Pune", "state": "Maharashtra", "asking_price": 175000,
+                "description": "Clean Honda CB350 with private RC attached.",
                 "gallery_file_ids": [pub_id],
                 "private_doc_file_ids": [priv_id],
             },

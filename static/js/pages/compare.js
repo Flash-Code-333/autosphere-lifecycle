@@ -116,23 +116,20 @@ export async function renderBikeCompare(container) {
     }
   }
 
-  const renderCompareMatrix = async () => {
+  const renderCompareMatrix = () => {
     const selectedIds = getCompareIds().filter((id) => allBikes.some((b) => b.id === id));
     const slotIds = [selectedIds[0] || "", selectedIds[1] || "", selectedIds[2] || ""];
+    const comparedBikes = selectedIds.map((id) => allBikes.find((b) => b.id === id)).filter(Boolean);
 
-    // Fetch full listing details for completeness score, engine_spec, and inspection details
-    const detailResults = await Promise.all(
-      selectedIds.map((id) =>
-        apiRequest(`/api/listings/${id}`)
-          .then((d) => d.listing)
-          .catch(() => allBikes.find((b) => b.id === id))
-      )
-    );
-    const comparedBikes = detailResults.filter(Boolean);
-
-    const minPrice = comparedBikes.length ? Math.min(...comparedBikes.map((b) => Number(b.asking_price))) : null;
-    const minKm = comparedBikes.length ? Math.min(...comparedBikes.map((b) => Number(b.vehicle.odometer_km))) : null;
-    const maxYear = comparedBikes.length ? Math.max(...comparedBikes.map((b) => Number(b.vehicle.year))) : null;
+    const priceVals = comparedBikes.map((b) => Number(b.asking_price));
+    const kmVals = comparedBikes.map((b) => Number(b.vehicle.odometer_km));
+    const yearVals = comparedBikes.map((b) => Number(b.vehicle.year));
+    const minPrice = comparedBikes.length ? Math.min(...priceVals) : null;
+    const minKm = comparedBikes.length ? Math.min(...kmVals) : null;
+    const maxYear = comparedBikes.length ? Math.max(...yearVals) : null;
+    const hasDistinctPrice = new Set(priceVals).size > 1;
+    const hasDistinctKm = new Set(kmVals).size > 1;
+    const hasDistinctYear = new Set(yearVals).size > 1;
     const ccValues = comparedBikes.map((b) => parseDisplacementCc(b.vehicle.engine_spec)).filter((n) => n !== null);
     const maxCc = ccValues.length ? Math.max(...ccValues) : null;
     const maxScore = comparedBikes.length
@@ -145,7 +142,7 @@ export async function renderBikeCompare(container) {
       {
         label: "Asking Price",
         values: comparedBikes.map((b) => {
-          const isBest = comparedBikes.length > 1 && Number(b.asking_price) === minPrice;
+          const isBest = hasDistinctPrice && Number(b.asking_price) === minPrice;
           return `<strong>${formatINR(b.asking_price)}</strong>${isBest ? `<span class="cmp-winner">Lowest Price</span>` : ""}`;
         }),
         raw: comparedBikes.map((b) => String(b.asking_price)),
@@ -158,7 +155,7 @@ export async function renderBikeCompare(container) {
       {
         label: "Model Year",
         values: comparedBikes.map((b) => {
-          const isBest = comparedBikes.length > 1 && Number(b.vehicle.year) === maxYear;
+          const isBest = hasDistinctYear && Number(b.vehicle.year) === maxYear;
           return `${esc(b.vehicle.year)}${isBest ? `<span class="cmp-winner">Newest</span>` : ""}`;
         }),
         raw: comparedBikes.map((b) => String(b.vehicle.year)),
@@ -166,7 +163,7 @@ export async function renderBikeCompare(container) {
       {
         label: "Odometer",
         values: comparedBikes.map((b) => {
-          const isBest = comparedBikes.length > 1 && Number(b.vehicle.odometer_km) === minKm;
+          const isBest = hasDistinctKm && Number(b.vehicle.odometer_km) === minKm;
           return `${formatKm(b.vehicle.odometer_km)}${isBest ? `<span class="cmp-winner">Lowest Km</span>` : ""}`;
         }),
         raw: comparedBikes.map((b) => String(b.vehicle.odometer_km)),
@@ -368,5 +365,5 @@ export async function renderBikeCompare(container) {
     renderCompareMatrix();
   });
 
-  await renderCompareMatrix();
+  renderCompareMatrix();
 }

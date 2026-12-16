@@ -151,24 +151,24 @@ def main() -> None:
             (uid["seller.demo@autosphere.local"], now),
         )
         conn.execute(
-            "INSERT INTO seller_profiles(user_id, seller_type, bio, city, state, completed_sales, rating_avg, rating_count, updated_at) VALUES (?, 'dealer', 'Curated performance cars & touring motorcycles demo showroom.', 'Bengaluru', 'Karnataka', 8, 4.9, 9, ?)",
+            "INSERT INTO seller_profiles(user_id, seller_type, bio, city, state, completed_sales, rating_avg, rating_count, updated_at) VALUES (?, 'dealer', 'Curated performance & touring motorcycles demo showroom.', 'Bengaluru', 'Karnataka', 8, 4.9, 9, ?)",
             (uid["dealer.demo@autosphere.local"], now),
         )
         conn.execute(
-            "INSERT INTO dealer_profiles(user_id, business_name, gstin_ref, address, authorized_rep, city, state, updated_at) VALUES (?, 'Apex Motors (Demo Dealer)', '29DEMO0000A1Z5', '12 Residency Road, Bengaluru', 'Suresh Rao', 'Bengaluru', 'Karnataka', ?)",
+            "INSERT INTO dealer_profiles(user_id, business_name, gstin_ref, address, authorized_rep, city, state, updated_at) VALUES (?, 'Apex Moto (Demo Dealer)', '29DEMO0000A1Z5', '12 Residency Road, Bengaluru', 'Suresh Rao', 'Bengaluru', 'Karnataka', ?)",
             (uid["dealer.demo@autosphere.local"], now),
         )
         conn.execute(
             """
             INSERT INTO inspector_profiles(user_id, employee_code, specializations_json, service_areas_json, availability_status, city, updated_at)
-            VALUES (?, 'INSP-DEMO-01', '["car_ppi","bike_ppi","obd_diagnostics"]', '["Pune","Mumbai","Bengaluru"]', 'available', 'Pune', ?)
+            VALUES (?, 'INSP-DEMO-01', '["bike_ppi","obd_diagnostics"]', '["Pune","Mumbai","Bengaluru"]', 'available', 'Pune', ?)
             """,
             (uid["inspector.demo@autosphere.local"], now),
         )
         conn.execute(
             """
             INSERT INTO garage_partner_profiles(user_id, workshop_name, capabilities_json, service_areas_json, availability_status, city, state, rating_avg, updated_at)
-            VALUES (?, 'Precision Pitstop (Demo Partner)', '["car_ppi","bike_ppi","brakes","engine_diagnostics"]', '["Pune","Mumbai"]', 'available', 'Pune', 'Maharashtra', 4.8, ?)
+            VALUES (?, 'Precision Pitstop (Demo Partner)', '["bike_ppi","brakes","engine_diagnostics"]', '["Pune","Mumbai"]', 'available', 'Pune', 'Maharashtra', 4.8, ?)
             """,
             (uid["garage.demo@autosphere.local"], now),
         )
@@ -201,20 +201,13 @@ def main() -> None:
                 ),
             )
 
-        # Demo Vehicles & Marketplace Listings (8 Cars + 4 Bikes, with crisp studio WebP cutouts)
+        # Demo Motorcycle Marketplace Listings (4 approved + 1 pending_review)
         seed_listings = [
-            ("car", "BMW", "330i", "M Sport", 2022, "Petrol", "Automatic", "1998 cc TwinPower Turbo", "Mineral Grey", 18400, "KA-01-XX", "Bengaluru", "Karnataka", uid["dealer.demo@autosphere.local"], "dealer", 4650000, "reviewed", "approved", 1, "[DEMO] Flagship 330i M Sport with full dealer service log, adaptive dampers, and pristine cabin.", "bmw-330i.webp"),
-            ("car", "Porsche", "718 Cayman", "Coupe PDK", 2023, "Petrol", "Automatic", "1988 cc Flat-4 Turbo", "Guards Red", 9200, "MH-01-XX", "Mumbai", "Maharashtra", uid["dealer.demo@autosphere.local"], "dealer", 11800000, "reviewed", "approved", 1, "[DEMO] Mid-engine Porsche 718 Cayman PDK with Sport Chrono package and documented showroom care.", "porsche-718.webp"),
-            ("car", "Maruti Suzuki", "Swift", "ZXi Plus", 2021, "Petrol", "Manual", "1197 cc K12N", "Metallic Grey", 31500, "MH-12-XX", "Pune", "Maharashtra", uid["seller.demo@autosphere.local"], "individual_seller", 635000, "reviewed", "approved", 1, "[DEMO] Single-owner city-driven Swift ZXi+ with periodic service records and approved PPI inspection.", "swift.webp"),
-            ("car", "Tata", "Nexon", "XZ Plus Diesel", 2022, "Diesel", "Manual", "1497 cc Revotorq", "Foliage Green", 24800, "KA-03-XX", "Bengaluru", "Karnataka", uid["dealer.demo@autosphere.local"], "dealer", 955000, "reviewed", "approved", 1, "[DEMO] Highway-touring compact SUV with documented maintenance and approved BUY PPI report.", "nexon.webp"),
-            ("car", "Tata", "Nexon EV Max", "XZ+ Lux", 2023, "Electric", "Automatic", "40.5 kWh PMSM", "Glacier White", 14500, "MH-02-XX", "Mumbai", "Maharashtra", uid["dealer.demo@autosphere.local"], "dealer", 1520000, "reviewed", "approved", 0, "[DEMO] Long-range electric SUV with ventilated leatherette seats and 7.2 kW AC fast charger.", "nexon-ev.webp"),
-            ("car", "Hyundai", "i20", "Sportz IVT", 2020, "Petrol", "Automatic", "1197 cc Kappa", "Silver Grey", 39000, "KA-01-XX", "Bengaluru", "Karnataka", uid["dealer.demo@autosphere.local"], "dealer", 695000, "reviewed", "approved", 0, "[DEMO] Automatic hatchback, dealer-inspected exterior and clean cabin.", "i20.webp"),
-            ("car", "Mahindra", "XUV700", "AX7 L AWD", 2023, "Diesel", "Automatic", "2184 cc mHawk", "Midnight Black", 16200, "MH-12-XX", "Pune", "Maharashtra", uid["seller.demo@autosphere.local"], "individual_seller", 2140000, "reviewed", "approved", 0, "[DEMO] 7-seater flagship SUV with ADAS suite, panoramic skyroof, and clean single-owner log.", "xuv700.webp"),
             ("bike", "Triumph", "Street Triple R", "765 Inline-3", 2022, "Petrol", "Manual", "765 cc Triple", "Matte Silver Ice", 7800, "MH-01-XX", "Mumbai", "Maharashtra", uid["dealer.demo@autosphere.local"], "dealer", 865000, "reviewed", "approved", 1, "[DEMO] Track-capable middleweight naked with Brembo M4.32 calipers, quickshifter, and approved PPI.", "triumph-triple.webp"),
             ("bike", "Royal Enfield", "Classic 350", "Signals Dual Channel", 2021, "Petrol", "Manual", "349 cc J-Series", "Marsh Grey", 13800, "MH-12-XX", "Pune", "Maharashtra", uid["seller.demo@autosphere.local"], "individual_seller", 172000, "reviewed", "approved", 1, "[DEMO] Well-kept Classic 350 with chain-sprocket recently replaced and full service history.", "classic-350.webp"),
             ("bike", "Yamaha", "R15 V4", "Racing Blue", 2022, "Petrol", "Manual", "155 cc VVA", "Racing Blue", 10400, "KA-05-XX", "Bengaluru", "Karnataka", uid["dealer.demo@autosphere.local"], "dealer", 158000, "reviewed", "approved", 0, "[DEMO] Clean fairing, dual-channel ABS, traction control, and stock exhaust.", "r15.webp"),
             ("bike", "KTM", "390 Duke", "BS6 Quickshifter+", 2023, "Petrol", "Manual", "373 cc Single", "Electronic Orange", 6200, "MH-14-XX", "Pune", "Maharashtra", uid["seller.demo@autosphere.local"], "individual_seller", 278000, "reviewed", "approved", 0, "[DEMO] Sharp urban streetfighter with Metzeler Sportec tyres and TFT console.", "ktm-390.webp"),
-            ("car", "Honda", "City", "VX CVT", 2019, "Petrol", "CVT", "1498 cc i-VTEC", "Silver", 51000, "MH-14-XX", "Pune", "Maharashtra", uid["seller.demo@autosphere.local"], "individual_seller", 785000, "pending_review", "pending_review", 0, "[DEMO PENDING] Submitted for admin moderation queue test.", "city.webp"),
+            ("bike", "Honda", "CB350", "DLX Pro", 2022, "Petrol", "Manual", "348 cc Single", "Pearl Siren Blue", 11200, "MH-14-XX", "Pune", "Maharashtra", uid["seller.demo@autosphere.local"], "individual_seller", 176000, "pending_review", "pending_review", 0, "[DEMO PENDING] Submitted for admin moderation queue test.", "classic-350.webp"),
         ]
 
         listing_ids: list[int] = []
@@ -249,18 +242,18 @@ def main() -> None:
                     (lid, fid, now),
                 )
 
-        # Demo My Garage Vehicles for Customer (2 vehicles: Daily Swift + Weekend Classic 350)
+        # Demo My Garage Motorcycles for Customer (2 bikes: Daily R15 + Weekend Classic 350)
         cust_id = uid["customer.demo@autosphere.local"]
         gv_cur = conn.execute(
             """
             INSERT INTO user_garage_vehicles(owner_id, vehicle_id, nickname, acquired_source, purchase_date, purchase_price, current_odometer, notes, share_token, share_enabled, created_at, updated_at)
-            VALUES (?, ?, 'Daily Swift (Demo)', 'platform', ?, 625000, 32400, 'Tracked in demo My Garage with shareable resale summary enabled.', 'demo-swift-resale-summary', 1, ?, ?)
+            VALUES (?, ?, 'Daily R15 V4 (Demo)', 'platform', ?, 158000, 10800, 'Tracked in demo My Garage with shareable resale summary enabled.', 'demo-bike-resale-summary', 1, ?, ?)
             """,
             (cust_id, vehicle_ids[2], (today - timedelta(days=180)).isoformat(), now, now),
         )
         gv_id = gv_cur.lastrowid
 
-        for r in generate_smart_reminders("car", 32400):
+        for r in generate_smart_reminders("bike", 10800):
             conn.execute(
                 """
                 INSERT INTO maintenance_reminders(garage_vehicle_id, title, category, due_date, due_odometer, interval_km, interval_days, status, source, created_at, updated_at)
@@ -272,31 +265,31 @@ def main() -> None:
         svc1 = conn.execute(
             """
             INSERT INTO service_records(garage_vehicle_id, service_date, odometer_km, workshop_name, work_performed, total_cost, record_source, provider_user_id, notes, created_at)
-            VALUES (?, ?, 30000, 'Precision Pitstop (Demo Partner)', 'Synthetic engine oil + oil filter + brake inspection', 4650, 'provider_verified', ?, 'Verified by partner workshop', ?)
+            VALUES (?, ?, 9800, 'Precision Pitstop (Demo Partner)', 'Synthetic engine oil + oil filter + brake inspection', 2450, 'provider_verified', ?, 'Verified by partner workshop', ?)
             """,
             (gv_id, (today - timedelta(days=45)).isoformat(), uid["garage.demo@autosphere.local"], now),
         ).lastrowid
         conn.execute(
             """
             INSERT INTO service_records(garage_vehicle_id, service_date, odometer_km, workshop_name, work_performed, total_cost, record_source, provider_user_id, notes, created_at)
-            VALUES (?, ?, 22500, 'Authorized Maruti Service (Demo)', 'Wheel alignment, balancing, and cabin filter change', 2180, 'user_entered', NULL, 'Entered from paper invoice', ?)
+            VALUES (?, ?, 6200, 'Authorized Yamaha Service (Demo)', 'Chain tensioning, coolant top-up & air filter clean', 1480, 'user_entered', NULL, 'Entered from paper invoice', ?)
             """,
             (gv_id, (today - timedelta(days=140)).isoformat(), now),
         )
         conn.execute(
             """
             INSERT INTO replacement_records(garage_vehicle_id, service_record_id, part_name, brand, part_type, replaced_date, odometer_km, cost, warranty_months, notes, created_at)
-            VALUES (?, ?, 'Full Synthetic Engine Oil Filter', 'Mahle / OEM', 'oem', ?, 30000, 390, 6, 'Replaced during 30k service', ?)
+            VALUES (?, ?, 'K&N Replacement Air Filter', 'K&N', 'aftermarket', ?, 9800, 1290, 6, 'Replaced during 10k service', ?)
             """,
             (gv_id, svc1, (today - timedelta(days=45)).isoformat(), now),
         )
         conn.execute(
             """
             INSERT INTO expense_records(garage_vehicle_id, expense_date, category, amount, odometer_km, description, created_at)
-            VALUES (?, ?, 'fuel', 3400, 32200, 'Demo petrol fill-up (Pune)', ?),
-                   (?, ?, 'insurance', 14200, NULL, 'Annual comprehensive policy renewal (demo)', ?),
-                   (?, ?, 'maintenance', 4650, 30000, '30,000 km scheduled workshop service', ?),
-                   (?, ?, 'accessory', 2850, 31100, 'All-weather floor mats & wiper blades', ?)
+            VALUES (?, ?, 'fuel', 1450, 10600, 'Demo petrol tank fill-up (Pune)', ?),
+                   (?, ?, 'insurance', 4800, NULL, 'Annual comprehensive policy renewal (demo)', ?),
+                   (?, ?, 'maintenance', 2450, 9800, '10,000 km scheduled workshop service', ?),
+                   (?, ?, 'accessory', 2100, 10200, 'Tank pad & frame sliders', ?)
             """,
             (
                 gv_id, (today - timedelta(days=10)).isoformat(), now,
@@ -319,13 +312,13 @@ def main() -> None:
             ),
         )
 
-        # Second Garage Vehicle (Bike)
+        # Second Garage Motorcycle
         gv2_id = conn.execute(
             """
             INSERT INTO user_garage_vehicles(owner_id, vehicle_id, nickname, acquired_source, purchase_date, purchase_price, current_odometer, notes, share_enabled, created_at, updated_at)
             VALUES (?, ?, 'Weekend Classic 350 (Demo)', 'external', ?, 169000, 14200, 'Sunday touring motorcycle tracked in My Garage', 0, ?, ?)
             """,
-            (cust_id, vehicle_ids[8], (today - timedelta(days=95)).isoformat(), now, now),
+            (cust_id, vehicle_ids[1], (today - timedelta(days=95)).isoformat(), now, now),
         ).lastrowid
         for r in generate_smart_reminders("bike", 14200):
             conn.execute(
@@ -344,27 +337,24 @@ def main() -> None:
             (gv2_id, (today - timedelta(days=7)).isoformat(), now, gv2_id, (today - timedelta(days=28)).isoformat(), now),
         )
 
-        # Saved Vehicle I Want Evaluations
+        # Saved External Bike Evaluations
         conn.execute(
             """
             INSERT INTO vehicle_requests(customer_id, category, make, model, variant, year, odometer_km, asking_price, location, notes, seller_contact_consent, estimate_low, estimate_high, estimate_date, data_basis, missing_info, limitations, status, created_at)
-            VALUES (?, 'car', 'Honda', 'City', 'ZX CVT', 2020, 41000, 910000, 'Pune', 'Offline dealer vehicle spotted locally (demo evaluation)', 0, 770000, 905000, ?, 'Synthetic + platform demo comparables adjusted for age & odometer', 'Service history verification; Physical chassis/paint inspection; Document check', 'Indicative prototype estimate only; not a certified appraisal.', 'evaluated', ?)
+            VALUES (?, 'bike', 'Royal Enfield', 'Classic 350', 'Signals', 2021, 14000, 178000, 'Pune', 'Offline motorcycle spotted locally (demo evaluation)', 0, 152000, 179000, ?, 'Synthetic + platform demo comparables adjusted for age & odometer', 'Service history verification; Physical chassis/paint inspection; Document check', 'Indicative prototype estimate only; not a certified appraisal.', 'evaluated', ?)
             """,
             (cust_id, today.isoformat(), now),
         )
 
-        # Demo Spare Parts Catalog + Fitments + Multi-seller Listings (all 7 system zones)
+        # Demo Motorcycle Spare Parts Catalog + Fitments + Multi-seller Listings
         parts_seed = [
-            ("Front Brake Pad Set (Swift K12)", "Brakes", "brakes", "55810M75J00", "Maruti Genuine Parts", 1, "OEM front disc brake pad kit", "car", "Maruti Suzuki", "Swift", 2018, 2025, "confirmed_fit", 2150, 1890),
-            ("Full Synthetic Engine Oil Filter", "Filters & Fluids", "filters_fluids", "16510M68K00", "Mahle / OEM", 0, "Spin-on oil filter for K-Series petrol engines", "car", "Maruti Suzuki", "Swift", 2018, 2025, "confirmed_fit", 390, 340),
-            ("Rear Brake Pad Set (i20 Sportz)", "Brakes", "brakes", "58302-C7A00", "Hyundai Mobis", 1, "Safety-critical rear friction pad set", "car", "Hyundai", "i20", 2019, 2024, "confirmed_fit", 2400, 2100),
+            ("Brembo Front Brake Pad Set (390 Duke)", "Brakes", "brakes", "BRM-07BB37SA", "Brembo Genuine", 1, "OEM front sintered disc brake pad kit", "bike", "KTM", "390 Duke", 2018, 2025, "confirmed_fit", 2850, 2490),
+            ("Full Synthetic Motorcycle Oil Filter (R15)", "Filters & Fluids", "filters_fluids", "KN-YA-1515", "K&N / OEM", 0, "High-flow filter element for 155cc VVA engines", "bike", "Yamaha", "R15 V4", 2019, 2025, "confirmed_fit", 890, 740),
             ("Heavy-Duty Chain & Sprocket Kit (Classic 350)", "Transmission", "transmission", "RL000481/A", "Rolon / RE OEM", 1, "O-ring drive chain and sprockets", "bike", "Royal Enfield", "Classic 350", 2020, 2025, "confirmed_fit", 2250, 1980),
             ("Iridium Spark Plug (350cc J-Series)", "Electrical", "electrical", "CR7EIX-DEMO", "NGK", 0, "High-durability spark plug (verify thread reach on variant)", "bike", "Royal Enfield", "Classic 350", 2021, 2025, "possible_match", 820, 760),
-            ("Front Suspension Strut Assembly", "Suspension", "suspension", "41601M75J00", "Gabriel", 1, "Front shock absorber strut", "car", "Maruti Suzuki", "Swift", 2018, 2025, "possible_match", 3650, 3290),
-            ("TwinPower Turbo Air Intake Filter (330i)", "Engine", "engine", "13718577170", "BMW Genuine / Mann", 0, "High-flow pleated intake element for B48 2.0L turbo", "car", "BMW", "330i", 2019, 2025, "confirmed_fit", 3450, 2850),
-            ("Dual-Channel ABS Speed Sensor (Nexon)", "Brakes", "brakes", "543842300105", "Tata Genuine / Bosch", 1, "Front wheel ABS magnetic tone ring sensor", "car", "Tata", "Nexon", 2020, 2025, "confirmed_fit", 1680, 1420),
+            ("USD Fork Oil Seal Kit (390 Duke)", "Suspension", "suspension", "WP-43570891", "WP Apex", 1, "Front inverted fork seal and dust wiper kit", "bike", "KTM", "390 Duke", 2018, 2025, "possible_match", 2450, 2190),
             ("Brembo M4.32 Sintered Brake Pads (Street Triple)", "Brakes", "brakes", "T2025055", "Brembo OEM", 1, "High-friction sintered pads for 765 R calipers", "bike", "Triumph", "Street Triple R", 2020, 2025, "confirmed_fit", 5400, 4650),
-            ("Aerodynamic Carbon Mirror Cap Pair", "Body & Exterior", "body", "51168075063", "M Performance", 0, "Replacement glossy mirror housing covers (verify clip latch)", "car", "BMW", "330i", 2019, 2025, "possible_match", 9800, 7900),
+            ("CNC Bar-End Mirror Pair (R15 / MT-15)", "Body & Controls", "body", "EVT-PRN0145", "Evotech", 0, "Machined billet bar-end mirrors (verify bar insert size)", "bike", "Yamaha", "R15 V4", 2019, 2025, "possible_match", 3800, 3200),
         ]
         ps1 = uid["parts.demo@autosphere.local"]
         ps2 = uid["parts2.demo@autosphere.local"]
@@ -401,28 +391,28 @@ def main() -> None:
                 part_name, part_category, oem_number, condition_pref, quantity, budget_max,
                 location, notes, expires_at, status, reopen_count, created_at, updated_at
             )
-            VALUES (?, ?, 'car', 'Maruti Suzuki', 'Swift', 'ZXi Plus', 2021, 'Left Headlight LED Assembly (Demo Request)', 'Electrical', '35320M75J10', 'new_oem', 1, 9500, 'Pune', 'Looking for genuine sealed unit with invoice', ?, 'quoted', 0, ?, ?)
+            VALUES (?, ?, 'bike', 'Yamaha', 'R15 V4', 'Racing Blue', 2022, 'LED Projector Headlight Assembly (Demo Request)', 'Electrical', 'AS-LED-HEAD-400', 'new_oem', 1, 5500, 'Pune', 'Looking for genuine sealed unit with invoice', ?, 'quoted', 0, ?, ?)
             """,
             (cust_id, gv_id, exp_dt, now, now),
         ).lastrowid
         q1_id = conn.execute(
             """
             INSERT INTO seller_quotations(part_request_id, seller_id, unit_price, delivery_fee, condition, fitment_confidence, warranty_terms, delivery_days, notes, status, created_at, updated_at)
-            VALUES (?, ?, 8400, 150, 'new_oem', 'confirmed_fit', '12 months OEM warranty', 2, 'In stock at Pune hub (demo quote)', 'countered', ?, ?)
+            VALUES (?, ?, 4600, 150, 'new_oem', 'confirmed_fit', '12 months OEM warranty', 2, 'In stock at Pune hub (demo quote)', 'countered', ?, ?)
             """,
             (ra1_id, ps1, now, now),
         ).lastrowid
         conn.execute(
             """
             INSERT INTO seller_quotations(part_request_id, seller_id, unit_price, delivery_fee, condition, fitment_confidence, warranty_terms, delivery_days, notes, status, created_at, updated_at)
-            VALUES (?, ?, 7950, 220, 'new_aftermarket', 'possible_match', '6 months Depo replacement warranty', 3, 'OE-spec projector unit (demo quote 2)', 'submitted', ?, ?)
+            VALUES (?, ?, 4250, 200, 'new_aftermarket', 'possible_match', '6 months replacement warranty', 3, 'OE-spec LED unit (demo quote 2)', 'submitted', ?, ?)
             """,
             (ra1_id, ps2, now, now),
         )
         conn.execute(
             """
             INSERT INTO counter_offers(quotation_id, sender_id, sender_role, proposed_price, message, status, created_at)
-            VALUES (?, ?, 'buyer', 8000, 'Can you match ₹8,000 unit price for pickup today?', 'pending', ?)
+            VALUES (?, ?, 'buyer', 4350, 'Can you match ₹4,350 unit price for pickup today?', 'pending', ?)
             """,
             (q1_id, cust_id, now),
         )
@@ -435,7 +425,7 @@ def main() -> None:
                 part_name, part_category, oem_number, condition_pref, quantity, budget_max,
                 location, notes, expires_at, status, reopen_count, created_at, updated_at
             )
-            VALUES (?, 'car', 'BMW', '330i', 'M Sport', 2022, 'Rear Disc Rotor & Pad Set (Demo Open Request)', 'Brakes', '34216864900', 'new_oem', 1, 24000, 'Bengaluru', 'Need OEM or ATE/Textar ceramic equivalent', ?, 'open', 0, ?, ?)
+            VALUES (?, 'bike', 'Triumph', 'Street Triple R', '765 Inline-3', 2022, 'Rear Disc Rotor & Pad Set (Demo Open Request)', 'Brakes', 'T2025055', 'new_oem', 1, 14000, 'Bengaluru', 'Need OEM or Brembo sintered equivalent', ?, 'open', 0, ?, ?)
             """,
             (cust_id, exp_dt, now, now),
         )
@@ -445,7 +435,7 @@ def main() -> None:
             ib_id = conn.execute(
                 """
                 INSERT INTO inspection_bookings(customer_id, vehicle_id, listing_id, package_type, preferred_date, location, fee_amount, payment_status, status, notes, created_at, updated_at)
-                VALUES (?, ?, ?, 'ppi_standard', ?, 'Pune, Maharashtra', 1499, 'simulated_paid', 'approved', 'Demo completed PPI inspection', ?, ?)
+                VALUES (?, ?, ?, 'ppi_standard', ?, 'Pune, Maharashtra', 699, 'simulated_paid', 'approved', 'Demo completed PPI inspection', ?, ?)
                 """,
                 (cust_id, vehicle_ids[veh_idx], listing_ids[listing_idx], (today - timedelta(days=3)).isoformat(), now, now),
             ).lastrowid
@@ -485,17 +475,17 @@ def main() -> None:
             return ib_id
 
         ib1 = seed_approved_ppi(
-            2, 2, "NEGOTIATE",
-            "Overall body and engine idle observed healthy. Front brake pads nearing service wear (~INR 1,800-2,500). OBD diagnostics marked not_tested.",
-            1800, 2500, "Local workshop brake pad replacement band.", 560000, 680000,
+            1, 1, "NEGOTIATE",
+            "Overall frame and engine idle observed healthy. Front brake pads nearing service wear (~INR 1,800-2,500). OBD diagnostics marked not_tested.",
+            1800, 2500, "Local workshop brake pad replacement band.", 152000, 178000,
         )
         seed_approved_ppi(
-            3, 3, "BUY",
-            "Clean diesel compression, dry undercarriage, and consistent paint readings observed. OBD diagnostics marked not_tested.",
-            0, 0, "No immediate repairs identified during visual check.", 890000, 995000,
+            2, 2, "BUY",
+            "Clean VVA engine idle, dry fork seals, and consistent fairing paintwork observed. OBD diagnostics marked not_tested.",
+            0, 0, "No immediate repairs identified during visual check.", 142000, 165000,
         )
         seed_approved_ppi(
-            7, 7, "BUY",
+            0, 0, "BUY",
             "Clean service history, balanced fork seals, and zero crash-bobbin scuffs observed. OBD scan marked not_tested.",
             0, 0, "Routine periodic chain lubrication only.", 810000, 910000,
         )
@@ -504,9 +494,9 @@ def main() -> None:
         ib_prog = conn.execute(
             """
             INSERT INTO inspection_bookings(customer_id, vehicle_id, listing_id, package_type, preferred_date, location, fee_amount, payment_status, status, notes, created_at, updated_at)
-            VALUES (?, ?, ?, 'ppi_comprehensive', ?, 'Bengaluru, Karnataka', 2099, 'simulated_paid', 'in_progress', 'Demo comprehensive PPI scheduled on BMW 330i', ?, ?)
+            VALUES (?, ?, ?, 'ppi_comprehensive', ?, 'Pune, Maharashtra', 979, 'simulated_paid', 'in_progress', 'Demo comprehensive PPI scheduled on KTM 390 Duke', ?, ?)
             """,
-            (cust_id, vehicle_ids[0], listing_ids[0], (today + timedelta(days=1)).isoformat(), now, now),
+            (cust_id, vehicle_ids[3], listing_ids[3], (today + timedelta(days=1)).isoformat(), now, now),
         ).lastrowid
         conn.execute(
             """
@@ -528,16 +518,16 @@ def main() -> None:
         ord1 = conn.execute(
             """
             INSERT INTO orders(order_type, buyer_id, seller_id, reference_id, item_summary, subtotal, commission_rate, commission_amount, total_amount, payment_mode, order_status, is_simulated, created_at, updated_at)
-            VALUES ('inspection', ?, ?, ?, 'PPI Standard Inspection (2021 Maruti Suzuki Swift)', 1499, 0.15, 224.85, 1499, 'simulated_platform', 'confirmed_simulated', 1, ?, ?)
+            VALUES ('inspection', ?, ?, ?, 'PPI Standard Inspection (2021 Royal Enfield Classic 350)', 699, 0.15, 104.85, 699, 'simulated_platform', 'confirmed_simulated', 1, ?, ?)
             """,
             (cust_id, uid["inspector.demo@autosphere.local"], ib1, now, now),
         ).lastrowid
         conn.execute(
-            "INSERT INTO payment_records(order_id, payer_id, amount, method, status, simulated_ref, created_at) VALUES (?, ?, 1499, 'simulated_upi', 'simulated_paid', 'SIM-UPI-DEMO-001', ?)",
+            "INSERT INTO payment_records(order_id, payer_id, amount, method, status, simulated_ref, created_at) VALUES (?, ?, 699, 'simulated_upi', 'simulated_paid', 'SIM-UPI-DEMO-001', ?)",
             (ord1, cust_id, now),
         )
         conn.execute(
-            "INSERT INTO commission_records(order_id, payee_id, gross_amount, commission_rate, commission_amount, net_amount, settlement_status, created_at) VALUES (?, ?, 1499, 0.15, 224.85, 1274.15, 'simulated_pending', ?)",
+            "INSERT INTO commission_records(order_id, payee_id, gross_amount, commission_rate, commission_amount, net_amount, settlement_status, created_at) VALUES (?, ?, 699, 0.15, 104.85, 594.15, 'simulated_pending', ?)",
             (ord1, uid["inspector.demo@autosphere.local"], now),
         )
 
@@ -551,7 +541,7 @@ def main() -> None:
         ).lastrowid
         conn.execute(
             "INSERT INTO messages(conversation_id, sender_id, body, is_simulated_call_event, created_at) VALUES (?, ?, ?, 0, ?)",
-            (conv1, cust_id, "Hi Apex Motors, is the BMW 330i M Sport available for a PPI appointment this week?", now),
+            (conv1, cust_id, "Hi Apex Moto, is the Triumph Street Triple R available for a PPI appointment this week?", now),
         )
         conn.execute(
             "INSERT INTO messages(conversation_id, sender_id, body, is_simulated_call_event, created_at) VALUES (?, ?, ?, 0, ?)",
@@ -566,8 +556,8 @@ def main() -> None:
         conn.execute(
             """
             INSERT INTO notifications(user_id, title, body, link_path, is_read, created_at)
-            VALUES (?, 'Approved PPI Report Ready', 'Your Swift ZXi+ inspection report (NEGOTIATE) is approved and downloadable as PDF.', ?, 0, ?),
-                   (?, 'New Quote on Reverse Auction', 'Kaveri Auto Spares quoted ₹8,400 for Left Headlight LED Assembly.', '/reverse-auction', 0, ?)
+            VALUES (?, 'Approved PPI Report Ready', 'Your Classic 350 inspection report (NEGOTIATE) is approved and downloadable as PDF.', ?, 0, ?),
+                   (?, 'New Quote on Reverse Auction', 'Kaveri Auto Spares quoted ₹4,600 for LED Projector Headlight Assembly.', '/reverse-auction', 0, ?)
             """,
             (cust_id, f"/inspections?booking={ib1}", now, cust_id, now),
         )

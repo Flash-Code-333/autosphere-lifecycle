@@ -22,10 +22,10 @@ class PartsAndAuctionTests(unittest.TestCase):
         ps2 = ASGITestClient(self.app)
         ps2.post("/api/auth/register", json_body={"email": "ps2@t.local", "full_name": "Parts Hub 2", "password": "Password!123", "role": "parts_seller", "city": "Mumbai"})
 
-        # Buyer adds Swift to My Garage
+        # Buyer adds Classic 350 to My Garage
         gv = buyer.post(
             "/api/garage/vehicles",
-            json_body={"category": "car", "make": "Maruti Suzuki", "model": "Swift", "year": 2021, "current_odometer": 20000},
+            json_body={"category": "bike", "make": "Royal Enfield", "model": "Classic 350", "year": 2021, "current_odometer": 14000},
         ).json()
         gv_id = gv["garage_vehicle"]["id"]
 
@@ -34,8 +34,8 @@ class PartsAndAuctionTests(unittest.TestCase):
             "/api/parts/listings",
             json_body={
                 "name": "Invalid Year Pad", "category": "Brakes", "system_zone": "brakes",
-                "brand": "MGP", "vehicle_category": "car", "fitment_make": "Maruti Suzuki",
-                "fitment_model": "Swift", "year_from": 2024, "year_to": 2020,
+                "brand": "Brembo", "vehicle_category": "bike", "fitment_make": "Royal Enfield",
+                "fitment_model": "Classic 350", "year_from": 2024, "year_to": 2020,
                 "price": 1200, "warranty_terms": "6m", "return_terms": "7d", "location": "Pune",
             },
         )
@@ -45,9 +45,9 @@ class PartsAndAuctionTests(unittest.TestCase):
         r1 = ps1.post(
             "/api/parts/listings",
             json_body={
-                "name": "Swift OEM Brake Pads", "category": "Brakes", "system_zone": "brakes",
-                "oem_number": "55810M75J00", "brand": "MGP", "is_safety_critical": True,
-                "vehicle_category": "car", "fitment_make": "Maruti Suzuki", "fitment_model": "Swift",
+                "name": "Classic 350 OEM Brake Pads", "category": "Brakes", "system_zone": "brakes",
+                "oem_number": "EBC-FA630HH", "brand": "RE Genuine", "is_safety_critical": True,
+                "vehicle_category": "bike", "fitment_make": "Royal Enfield", "fitment_model": "Classic 350",
                 "year_from": 2018, "year_to": 2025, "fitment_confidence": "confirmed_fit",
                 "condition": "new_oem", "price": 2100, "stock_qty": 5,
                 "warranty_terms": "6m OEM", "return_terms": "7d return", "location": "Pune",
@@ -58,8 +58,8 @@ class PartsAndAuctionTests(unittest.TestCase):
             "/api/parts/listings",
             json_body={
                 "name": "Universal Air Filter Element", "category": "Filters", "system_zone": "filters_fluids",
-                "brand": "Generic", "vehicle_category": "car", "fitment_make": "Maruti Suzuki",
-                "fitment_model": "Swift", "year_from": 2018, "year_to": 2025, "fitment_confidence": "possible_match",
+                "brand": "Generic", "vehicle_category": "bike", "fitment_make": "Royal Enfield",
+                "fitment_model": "Classic 350", "year_from": 2018, "year_to": 2025, "fitment_confidence": "possible_match",
                 "condition": "new_aftermarket", "price": 450, "stock_qty": 10,
                 "warranty_terms": "3 months", "return_terms": "7 days return", "location": "Mumbai",
             },
@@ -68,16 +68,16 @@ class PartsAndAuctionTests(unittest.TestCase):
 
         search = buyer.get("/api/parts", params={"garage_vehicle_id": gv_id}).json()
         by_name = {p["name"]: p for p in search["parts"]}
-        self.assertEqual(by_name["Swift OEM Brake Pads"]["fitment_label"], "Confirmed fit")
-        self.assertTrue(by_name["Swift OEM Brake Pads"]["is_safety_critical"])
+        self.assertEqual(by_name["Classic 350 OEM Brake Pads"]["fitment_label"], "Confirmed fit")
+        self.assertTrue(by_name["Classic 350 OEM Brake Pads"]["is_safety_critical"])
         self.assertEqual(by_name["Universal Air Filter Element"]["fitment_label"], "Possible match — verify before purchase")
 
         # Reverse Auction workflow
         req = buyer.post(
             "/api/reverse-auction/requests",
             json_body={
-                "garage_vehicle_id": gv_id, "vehicle_category": "car", "make": "Maruti Suzuki",
-                "model": "Swift", "year": 2021, "part_name": "Clutch Kit", "part_category": "Transmission",
+                "garage_vehicle_id": gv_id, "vehicle_category": "bike", "make": "Royal Enfield",
+                "model": "Classic 350", "year": 2021, "part_name": "Clutch Plate Kit", "part_category": "Transmission",
                 "condition_pref": "new_oem", "quantity": 1, "budget_max": 6000, "location": "Pune",
             },
         ).json()["request"]
@@ -113,7 +113,16 @@ class PartsAndAuctionTests(unittest.TestCase):
         self.assertEqual(order["total_amount"], 5300.0)
         self.assertEqual(order["commission_amount"], round(5300.0 * 0.05, 2))
 
-        # Test reopen on a separate unaccepted request
+        # Partial make search & availability alert toggle
+        by_make = buyer.get("/api/parts", params={"make": "Royal Enfield"}).json()
+        self.assertEqual(len(by_make["parts"]), 2)
+        pad_id = by_name["Classic 350 OEM Brake Pads"]["id"]
+        self.assertEqual(buyer.post(f"/api/parts/{pad_id}/alerts").status_code, 201)
+        self.assertEqual(len(buyer.get("/api/parts/alerts").json()["alerts"]), 1)
+        self.assertEqual(buyer.request("DELETE", f"/api/parts/{pad_id}/alerts").status_code, 200)
+        self.assertEqual(len(buyer.get("/api/parts/alerts").json()["alerts"]), 0)
+
+        # Test reopen, counteroffer response, withdraw quote, and cancel on a separate request
         req2 = buyer.post(
             "/api/reverse-auction/requests",
             json_body={
@@ -124,6 +133,24 @@ class PartsAndAuctionTests(unittest.TestCase):
         reopened = buyer.post(f"/api/reverse-auction/requests/{req2['id']}/reopen").json()["request"]
         self.assertEqual(reopened["status"], "reopened")
         self.assertEqual(reopened["reopen_count"], 1)
+
+        q2 = ps2.post(
+            f"/api/reverse-auction/requests/{req2['id']}/quotations",
+            json_body={"unit_price": 1800, "delivery_fee": 100, "condition": "new_oem", "fitment_confidence": "confirmed_fit", "warranty_terms": "6 months", "delivery_days": 2},
+        ).json()["request"]["quotations"][0]
+        self.assertEqual(buyer.post(f"/api/reverse-auction/quotations/{q2['id']}/counter", json_body={"proposed_price": 1500}).status_code, 201)
+        resp_co = ps2.post(f"/api/reverse-auction/quotations/{q2['id']}/counter/respond", json_body={"action": "accepted"})
+        self.assertEqual(resp_co.status_code, 200)
+        self.assertEqual(resp_co.json()["request"]["quotations"][0]["unit_price"], 1500.0)
+        self.assertGreaterEqual(len(ps2.get("/api/reverse-auction/requests", params={"scope": "my_quotes"}).json()["requests"]), 1)
+
+        wd = ps2.post(f"/api/reverse-auction/quotations/{q2['id']}/withdraw")
+        self.assertEqual(wd.status_code, 200)
+        self.assertEqual(wd.json()["request"]["status"], "open")
+
+        canc = buyer.post(f"/api/reverse-auction/requests/{req2['id']}/cancel")
+        self.assertEqual(canc.status_code, 200)
+        self.assertEqual(canc.json()["request"]["status"], "cancelled")
 
 
 if __name__ == "__main__":

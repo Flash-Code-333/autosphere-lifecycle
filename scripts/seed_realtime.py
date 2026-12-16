@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -92,13 +92,6 @@ BIKE_CATALOG = [
     ("Aprilia", "Tuono 660", "Factory", 2023, "Petrol", "Manual", "659 cc Parallel-Twin · 6-Speed AQS", "Factory Dark", 3800, "MH01-****-6591", "Mumbai", "Maharashtra", 1260000, 0, "6-axis IMU APRC suite, lightweight 181 kg wet curb weight, full Motoplex service.", "bike-asset:aprilia.jpg", "dealer"),
     ("Aprilia", "RS 660", "Apex Black", 2023, "Petrol", "Manual", "659 cc Parallel-Twin · 6-Speed AQS", "Apex Black", 4400, "DL02-****-6599", "New Delhi", "Delhi", 1295000, 0, "Brembo radial calipers, cornering lights, double-fairing aero.", "bike-asset:aprilia.jpg", "dealer"),
     ("Aprilia", "Tuareg 660", "Evocative Rally", 2022, "Petrol", "Manual", "659 cc Parallel-Twin · 6-Speed AQS", "Indaco Tagelmust", 7200, "CH01-****-6606", "Chandigarh", "Chandigarh", 1690000, 0, "240 mm Kayaba suspension travel, tubular engine crash bars, tubeless spoked rims.", "bike-asset:aprilia.jpg", "dealer"),
-]
-
-CAR_CATALOG = [
-    ("BMW", "330i", "M Sport", 2022, "Petrol", "Automatic", "1,998 cc TwinPower Turbo", "Mineral White", 21500, "KA03-****-8841", "Bengaluru", "Karnataka", 4450000, 1, "Showroom-maintained M Sport sedan with full authorized service history and clean panels.", "demo-asset:bmw-330i.webp", "dealer"),
-    ("Porsche", "718 Cayman", "T Coupe", 2021, "Petrol", "Automatic", "1,988 cc Flat-4 Turbo PDK", "Racing Yellow", 9800, "KA01-****-7180", "Bengaluru", "Karnataka", 9250000, 1, "Sports Chrono package, PASM sports suspension, ceramic paint protection.", "demo-asset:porsche-718.webp", "dealer"),
-    ("Honda", "City", "ZX i-VTEC", 2022, "Petrol", "CVT", "1,498 cc i-VTEC", "Platinum White Pearl", 24200, "MH12-****-5122", "Pune", "Maharashtra", 1185000, 0, "Single-owner ZX CVT with Honda Sensing ADAS and full service history.", "demo-asset:city.webp", "individual_seller"),
-    ("Mahindra", "XUV700", "AX7 L Diesel AWD", 2023, "Diesel", "Automatic", "2,198 cc mHawk CRDe", "Midnight Black", 18400, "KA05-****-7007", "Bengaluru", "Karnataka", 2320000, 0, "Sony 3D audio, 360 camera, adaptive cruise, factory extended warranty.", "demo-asset:xuv700.webp", "dealer"),
 ]
 
 
@@ -191,14 +184,14 @@ def main() -> None:
         conn.execute(
             """
             INSERT OR REPLACE INTO inspector_profiles(user_id, employee_code, specializations_json, service_areas_json, availability_status, city, updated_at)
-            VALUES (?, 'INSP-IND-01', '["car_ppi","bike_ppi","obd_diagnostics"]', '["Pune","Mumbai","Bengaluru"]', 'available', 'Pune', ?)
+            VALUES (?, 'INSP-IND-01', '["bike_ppi","obd_diagnostics"]', '["Pune","Mumbai","Bengaluru"]', 'available', 'Pune', ?)
             """,
             (inspector_id, now),
         )
         conn.execute(
             """
             INSERT OR REPLACE INTO garage_partner_profiles(user_id, workshop_name, capabilities_json, service_areas_json, availability_status, city, state, rating_avg, updated_at)
-            VALUES (?, 'Precision Pitstop Superbike Care', '["car_ppi","bike_ppi","brakes","engine_diagnostics"]', '["Pune","Mumbai"]', 'available', 'Pune', 'Maharashtra', 4.9, ?)
+            VALUES (?, 'Precision Pitstop Superbike Care', '["bike_ppi","brakes","engine_diagnostics"]', '["Pune","Mumbai"]', 'available', 'Pune', 'Maharashtra', 4.9, ?)
             """,
             (garage_id, now),
         )
@@ -222,15 +215,15 @@ def main() -> None:
                     (target_uid, badge, note, admin_id, now, now),
                 )
 
-        # 2. Wipe old non-demo duplicate bike/car seed listings cleanly before inserting exact 50 bikes + 4 cars if already partially seeded
-        # Check if we already have exactly 50 real bikes (5 per brand across 10 brands)
+        # 2. Seed exact 50 motorcycles (5 per brand across 10 brands)
         bike_count = conn.execute("SELECT COUNT(*) AS c FROM vehicles WHERE category='bike' AND is_demo=0").fetchone()["c"]
-        if bike_count != 50:
+        non_bike_count = conn.execute("SELECT COUNT(*) AS c FROM vehicles WHERE category!='bike'").fetchone()["c"]
+        if bike_count != 50 or non_bike_count > 0:
             conn.execute("DELETE FROM vehicle_listings")
             conn.execute("DELETE FROM vehicles")
             conn.execute("DELETE FROM uploaded_files WHERE visibility = 'public_listing'")
 
-            all_specs = [("bike", *row) for row in BIKE_CATALOG] + [("car", *row) for row in CAR_CATALOG]
+            all_specs = [("bike", *row) for row in BIKE_CATALOG]
             vehicle_ids: list[int] = []
             listing_ids: list[int] = []
 
@@ -344,16 +337,64 @@ def main() -> None:
                     (ib_id, rec, reason, rep_l, rep_h, val_l, val_h, val_l - rep_h, val_h - rep_l, today.isoformat(), inspector_id, admin_id, now, now),
                 )
 
-        # 3. Real-time Spare Parts + Brand Fitments
-        part_count = conn.execute("SELECT COUNT(*) AS c FROM parts WHERE is_demo=0").fetchone()["c"]
-        if part_count == 0:
-            parts_seed = [
-                ("Brembo Sintered Front Brake Pad Set", "Braking", "brakes", "BRM-07BB37SA", "Brembo", 1, "High-friction sintered road/track brake pads.", 4250, parts1_id, "Pune", [("KTM", "390 Duke", 2017, 2025), ("Ducati", "Panigale V4 S", 2018, 2025), ("BMW", "S 1000 RR", 2019, 2025)]),
-                ("DID 520 VX3 Gold X-Ring Chain & Sprocket Kit", "Drive & Chain", "transmission", "DID-520VX3-118", "DID Racing", 1, "Sealed X-ring 520 drive kit for middleweight & performance motorcycles.", 6850, parts1_id, "Pune", [("Triumph", "Street Triple 765", 2020, 2025), ("Kawasaki", "Ninja ZX-6R", 2019, 2025), ("Aprilia", "RS 660", 2021, 2025)]),
-                ("Motul 7100 4T 10W-50 Ester Synthetic (4L)", "Fluids & Lubricants", "filters_fluids", "MTL-7100-10W50", "Motul", 0, "100% synthetic ester motorcycle engine oil.", 3650, parts2_id, "Mumbai", [("Royal Enfield", "Himalayan 450", 2023, 2025), ("KTM", "390 Adventure", 2020, 2025)]),
-                ("K&N High-Flow Replacement Air Filter", "Intake & Filters", "filters_fluids", "KN-YA-1515", "K&N", 0, "Washable high-flow cotton gauze intake filter.", 5400, parts2_id, "Mumbai", [("Yamaha", "YZF-R15M", 2021, 2025), ("Honda", "CBR650R", 2019, 2025), ("Suzuki", "Hayabusa", 2021, 2025)]),
-            ]
-            for name, cat, zone, oem, brand, crit, desc, price, seller_u, loc, fitments in parts_seed:
+        # 3. Real-time Spare Parts across all 7 System Zones + Competing Seller Listings
+        parts_seed = [
+            ("Brembo Sintered Front Brake Pad Set", "Braking", "brakes", "BRM-07BB37SA", "Brembo", 1, "High-friction sintered road/track brake pads.", [
+                (parts1_id, "new_oem", 4250, 14, "12-month manufacturer warranty", "7-day unused sealed return", "Pune"),
+                (parts2_id, "new_aftermarket", 3650, 8, "6-month replacement warranty", "7-day sealed return", "Mumbai"),
+            ], [("KTM", "390 Duke", 2017, 2025, "confirmed_fit"), ("Ducati", "Panigale V4 S", 2018, 2025, "confirmed_fit"), ("BMW", "S 1000 RR", 2019, 2025, "confirmed_fit")]),
+            ("EBC Double-H Sintered Brake Pads (Pair)", "Braking", "brakes", "EBC-FA630HH", "EBC Brakes", 1, "HH-rated sintered replacement front brake pads for spirited street & track use.", [
+                (parts2_id, "new_aftermarket", 2950, 11, "6-month wear defect warranty", "7-day unopened return", "Mumbai"),
+            ], [("Royal Enfield", "Classic 350", 2021, 2025, "confirmed_fit"), ("Royal Enfield", "Himalayan 450", 2023, 2025, "confirmed_fit"), ("Triumph", "Speed 400", 2023, 2025, "confirmed_fit"), ("Honda", "CB350RS", 2021, 2025, "possible_match")]),
+            ("DID 520 VX3 Gold X-Ring Chain & Sprocket Kit", "Drive & Chain", "transmission", "DID-520VX3-118", "DID Racing", 1, "Sealed X-ring 520 drive kit for middleweight & performance motorcycles.", [
+                (parts1_id, "new_oem", 6850, 10, "12-month manufacturer warranty", "7-day unused sealed return", "Pune"),
+                (parts2_id, "new_aftermarket", 6200, 6, "6-month warranty", "7-day return", "Mumbai"),
+            ], [("Triumph", "Street Triple 765", 2020, 2025, "confirmed_fit"), ("Kawasaki", "Ninja ZX-6R", 2019, 2025, "confirmed_fit"), ("Aprilia", "RS 660", 2021, 2025, "confirmed_fit"), ("KTM", "390 Duke", 2017, 2025, "confirmed_fit")]),
+            ("Rolon Brass X-Ring Chain & Sprocket Kit", "Drive & Chain", "transmission", "RLN-428-R15", "Rolon", 1, "Heavy-duty brass-finish chain & hardened steel sprockets.", [
+                (parts1_id, "new_aftermarket", 2450, 18, "6-month manufacturing warranty", "7-day unused return", "Pune"),
+            ], [("Yamaha", "YZF-R15M", 2021, 2025, "confirmed_fit"), ("Yamaha", "MT-15 V2", 2022, 2025, "confirmed_fit"), ("Suzuki", "Gixxer SF 250", 2020, 2025, "possible_match")]),
+            ("Motul 7100 4T 10W-50 Ester Synthetic (4L)", "Fluids & Lubricants", "filters_fluids", "MTL-7100-10W50", "Motul", 0, "100% synthetic ester motorcycle engine oil.", [
+                (parts2_id, "new_oem", 3650, 22, "Sealed batch guarantee", "7-day unopened return", "Mumbai"),
+                (parts1_id, "new_oem", 3580, 16, "Authorized Motul stock", "7-day sealed return", "Pune"),
+            ], [("Royal Enfield", "Himalayan 450", 2023, 2025, "confirmed_fit"), ("KTM", "390 Adventure", 2020, 2025, "confirmed_fit"), ("KTM", "390 Duke", 2017, 2025, "confirmed_fit"), ("Triumph", "Scrambler 400 X", 2023, 2025, "confirmed_fit")]),
+            ("K&N High-Flow Replacement Air Filter", "Intake & Filters", "filters_fluids", "KN-YA-1515", "K&N", 0, "Washable high-flow cotton gauze intake filter.", [
+                (parts2_id, "new_oem", 5400, 9, "10-year K&N million-mile limited warranty", "7-day unused sealed return", "Mumbai"),
+            ], [("Yamaha", "YZF-R15M", 2021, 2025, "confirmed_fit"), ("Honda", "CBR650R", 2019, 2025, "confirmed_fit"), ("Suzuki", "Hayabusa", 2021, 2025, "confirmed_fit")]),
+            ("NGK Laser Iridium Spark Plug (CR9EIA-9)", "Engine & Ignition", "engine", "NGK-CR9EIA-9", "NGK", 0, "Laser-welded iridium center electrode for crisp cold starts and high-RPM stability.", [
+                (parts1_id, "new_oem", 1180, 25, "6-month ignition warranty", "7-day unopened return", "Pune"),
+                (parts2_id, "new_aftermarket", 1090, 15, "6-month replacement warranty", "7-day return", "Mumbai"),
+            ], [("Kawasaki", "Ninja ZX-10R", 2019, 2025, "confirmed_fit"), ("Suzuki", "Hayabusa", 2021, 2025, "confirmed_fit"), ("BMW", "S 1000 RR", 2019, 2025, "confirmed_fit"), ("KTM", "390 Duke", 2017, 2025, "possible_match")]),
+            ("OEM Slipper Clutch Plate & Spring Assembly", "Engine & Clutch", "engine", "KTM-93032000033", "KTM Genuine", 1, "Complete friction + steel clutch pack with heavy-duty springs.", [
+                (parts2_id, "new_oem", 5950, 5, "12-month OEM defect warranty", "7-day sealed return", "Mumbai"),
+                (parts1_id, "used", 3400, 1, "Inspected 85% friction life remaining", "3-day verification return", "Pune"),
+            ], [("KTM", "390 Duke", 2018, 2025, "confirmed_fit"), ("KTM", "RC 390", 2018, 2025, "confirmed_fit"), ("Triumph", "Speed 400", 2023, 2025, "possible_match")]),
+            ("WP Apex USD Fork Oil Seal & Dust Wiper Kit", "Suspension", "suspension", "WP-43570891", "WP Suspension", 1, "43mm low-friction fork oil seals and dust wipers for upside-down front forks.", [
+                (parts1_id, "new_oem", 2780, 12, "6-month seal integrity warranty", "7-day unused return", "Pune"),
+            ], [("KTM", "390 Duke", 2017, 2025, "confirmed_fit"), ("KTM", "390 Adventure", 2020, 2025, "confirmed_fit"), ("Aprilia", "RS 457", 2024, 2025, "possible_match")]),
+            ("Ohlins Progressive Rear Monoshock Spring", "Suspension", "suspension", "OHL-STX46-TR", "Ohlins", 1, "Precision-wound rear monoshock damper spring for middleweight nakeds.", [
+                (parts2_id, "new_oem", 14800, 3, "24-month Ohlins warranty", "7-day sealed return", "Mumbai"),
+            ], [("Triumph", "Street Triple 765", 2020, 2025, "confirmed_fit"), ("Ducati", "Monster SP", 2022, 2025, "confirmed_fit"), ("Kawasaki", "Z900", 2020, 2025, "possible_match")]),
+            ("Yuasa YTX9-BS AGM Maintenance-Free Battery", "Electrical & Charging", "electrical", "YUA-YTX9-BS", "Yuasa", 0, "Factory-activated 12V 8Ah AGM motorcycle starting battery.", [
+                (parts1_id, "new_oem", 3850, 11, "18-month pro-rata replacement warranty", "7-day unused return", "Pune"),
+                (parts2_id, "new_aftermarket", 3450, 7, "12-month warranty", "7-day return", "Mumbai"),
+            ], [("Royal Enfield", "Classic 350", 2021, 2025, "confirmed_fit"), ("Kawasaki", "Ninja 500", 2023, 2025, "confirmed_fit"), ("Honda", "CBR650R", 2019, 2025, "confirmed_fit"), ("Triumph", "Trident 660", 2021, 2025, "confirmed_fit")]),
+            ("LED Projector Headlight Assembly (E-Marked)", "Electrical & Lighting", "electrical", "AS-LED-HEAD-400", "Hella Moto", 0, "High-output dual-beam LED headlight assembly with DRL halo.", [
+                (parts2_id, "new_aftermarket", 7400, 6, "12-month electronics warranty", "7-day return", "Mumbai"),
+            ], [("Royal Enfield", "Classic 350", 2021, 2025, "confirmed_fit"), ("Honda", "CB350RS", 2021, 2025, "confirmed_fit"), ("BMW", "R nineT", 2020, 2025, "possible_match")]),
+            ("Puig R-Racer Double-Bubble Windscreen", "Body & Aero", "body", "PUIG-20755F", "Puig", 0, "3mm high-impact acrylic smoked aerodynamic windscreen.", [
+                (parts1_id, "new_aftermarket", 6900, 7, "12-month crack-free warranty", "7-day unused return", "Pune"),
+                (parts2_id, "used", 4200, 1, "Light surface polish, zero cracks", "3-day return", "Mumbai"),
+            ], [("Kawasaki", "Ninja ZX-10R", 2021, 2025, "confirmed_fit"), ("Aprilia", "RS 660", 2021, 2025, "confirmed_fit"), ("Ducati", "Panigale V4 S", 2020, 2025, "possible_match")]),
+            ("Evotech CNC Bar-End Mirror & Lever Guard Set", "Body & Controls", "body", "EVT-PRN0145", "Evotech Performance", 0, "CNC-machined billet aluminum bar-end mirrors with anti-glare glass.", [
+                (parts1_id, "new_aftermarket", 5250, 9, "12-month CNC hardware warranty", "7-day unused return", "Pune"),
+            ], [("Triumph", "Speed 400", 2023, 2025, "confirmed_fit"), ("Triumph", "Street Triple 765", 2020, 2025, "confirmed_fit"), ("Ducati", "Scrambler Icon", 2022, 2025, "confirmed_fit"), ("Yamaha", "MT-03", 2022, 2025, "possible_match")]),
+        ]
+
+        for name, cat, zone, oem, brand, crit, desc, seller_listings, fitments in parts_seed:
+            existing_p = conn.execute("SELECT id FROM parts WHERE oem_number = ?", (oem,)).fetchone()
+            if existing_p:
+                p_id = existing_p["id"]
+            else:
                 p_id = conn.execute(
                     """
                     INSERT INTO parts(name, category, system_zone, oem_number, brand, is_safety_critical, description, is_demo, created_at)
@@ -361,21 +402,188 @@ def main() -> None:
                     """,
                     (name, cat, zone, oem, brand, crit, desc, now),
                 ).lastrowid
-                conn.execute(
-                    """
-                    INSERT INTO part_listings(part_id, seller_id, condition, price, stock_qty, warranty_terms, return_terms, location, is_demo, status, created_at, updated_at)
-                    VALUES (?, ?, 'new_oem', ?, 14, '12-month manufacturer warranty', '7-day unused sealed return', ?, 0, 'active', ?, ?)
-                    """,
-                    (p_id, seller_u, price, loc, now, now),
-                )
-                for f_make, f_model, y1, y2 in fitments:
+            existing_pl = conn.execute("SELECT seller_id, condition FROM part_listings WHERE part_id = ?", (p_id,)).fetchall()
+            existing_pl_keys = {(r["seller_id"], r["condition"]) for r in existing_pl}
+            for seller_u, cond, price, stock_qty, war, ret, loc in seller_listings:
+                if (seller_u, cond) not in existing_pl_keys:
+                    conn.execute(
+                        """
+                        INSERT INTO part_listings(part_id, seller_id, condition, price, stock_qty, warranty_terms, return_terms, location, is_demo, status, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'active', ?, ?)
+                        """,
+                        (p_id, seller_u, cond, price, stock_qty, war, ret, loc, now, now),
+                    )
+            existing_fits = {(r["make"], r["model"]) for r in conn.execute("SELECT make, model FROM part_fitments WHERE part_id = ?", (p_id,)).fetchall()}
+            for f_make, f_model, y1, y2, conf in fitments:
+                if (f_make, f_model) not in existing_fits:
                     conn.execute(
                         """
                         INSERT INTO part_fitments(part_id, vehicle_category, make, model, year_from, year_to, fitment_confidence, fitment_notes)
-                        VALUES (?, 'bike', ?, ?, ?, ?, 'confirmed_fit', 'OEM direct fitment verified')
+                        VALUES (?, 'bike', ?, ?, ?, ?, ?, 'Fitment verified in catalog')
                         """,
-                        (p_id, f_make, f_model, y1, y2),
+                        (p_id, f_make, f_model, y1, y2, conf),
                     )
+
+        # 4. Ensure rich Garage records for customer & admin (documents, expenses, replacements)
+        cust_gv = conn.execute("SELECT id, vehicle_id FROM user_garage_vehicles WHERE owner_id = ? LIMIT 1", (cust_id,)).fetchone()
+        if cust_gv:
+            cgv_id = cust_gv["id"]
+            if conn.execute("SELECT COUNT(*) AS c FROM expense_records WHERE garage_vehicle_id = ?", (cgv_id,)).fetchone()["c"] == 0:
+                conn.execute(
+                    """
+                    INSERT INTO expense_records(garage_vehicle_id, expense_date, category, amount, odometer_km, description, created_at)
+                    VALUES (?, ?, 'fuel', 1420, 3050, 'Pune–Lonavala highway tank full', ?),
+                           (?, ?, 'insurance', 4850, 2900, 'Comprehensive 1-Year Zero-Dep Policy Renewal', ?)
+                    """,
+                    (cgv_id, (today - timedelta(days=10)).isoformat(), now, cgv_id, (today - timedelta(days=45)).isoformat(), now),
+                )
+            if conn.execute("SELECT COUNT(*) AS c FROM vehicle_documents WHERE garage_vehicle_id = ?", (cgv_id,)).fetchone()["c"] == 0:
+                conn.execute(
+                    """
+                    INSERT INTO vehicle_documents(garage_vehicle_id, doc_type, title, doc_number_masked, expiry_date, notes, created_at)
+                    VALUES (?, 'rc', 'Smart Card Registration Certificate', 'MH12-****-3501', ?, 'Private RC summary', ?),
+                           (?, 'insurance', 'Bajaj Allianz Comprehensive Bike Policy', 'POL-****-8814', ?, 'Zero depreciation + RSA', ?),
+                           (?, 'puc', 'Pollution Under Control Certificate', 'PUC-****-204', ?, 'Renew every 6 months', ?)
+                    """,
+                    (
+                        cgv_id, (today + timedelta(days=365 * 10)).isoformat(), now,
+                        cgv_id, (today + timedelta(days=21)).isoformat(), now,
+                        cgv_id, (today + timedelta(days=90)).isoformat(), now,
+                    ),
+                )
+
+        if conn.execute("SELECT COUNT(*) AS c FROM user_garage_vehicles WHERE owner_id = ?", (admin_id,)).fetchone()["c"] == 0:
+            ktm_v = conn.execute("SELECT id FROM vehicles WHERE category='bike' AND make='KTM' ORDER BY id ASC LIMIT 1").fetchone()
+            if ktm_v:
+                agv_id = conn.execute(
+                    """
+                    INSERT INTO user_garage_vehicles(owner_id, vehicle_id, nickname, acquired_source, purchase_date, purchase_price, current_odometer, notes, share_token, share_enabled, created_at, updated_at)
+                    VALUES (?, ?, 'Track Spec 390', 'platform', ?, 288000, 1450, 'Primary testbench motorcycle in Bengaluru.', 'admin-duke-390-summary', 1, ?, ?)
+                    """,
+                    (admin_id, ktm_v["id"], (today - timedelta(days=60)).isoformat(), now, now),
+                ).lastrowid
+                for r in generate_smart_reminders("bike", 1450):
+                    conn.execute(
+                        """
+                        INSERT INTO maintenance_reminders(garage_vehicle_id, title, category, due_date, due_odometer, interval_km, interval_days, status, source, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'smart_rule', ?, ?)
+                        """,
+                        (agv_id, r["title"], r["category"], r["due_date"], r["due_odometer"], r["interval_km"], r["interval_days"], r["status"], now, now),
+                    )
+                conn.execute(
+                    """
+                    INSERT INTO service_records(garage_vehicle_id, service_date, odometer_km, workshop_name, work_performed, total_cost, record_source, provider_user_id, notes, created_at)
+                    VALUES (?, ?, 1050, 'Precision Pitstop Superbike Care', 'First 1000 km break-in synthetic oil & filter service, ECU quickshifter calibration', 3850, 'provider_verified', ?, 'Break-in service verified', ?)
+                    """,
+                    (agv_id, (today - timedelta(days=18)).isoformat(), garage_id, now),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO expense_records(garage_vehicle_id, expense_date, category, amount, odometer_km, description, created_at)
+                    VALUES (?, ?, 'fuel', 1350, 1400, 'XP95 high-octane tank fill', ?),
+                           (?, ?, 'accessory', 4200, 1200, 'Frame sliders & radiator guard', ?)
+                    """,
+                    (agv_id, (today - timedelta(days=5)).isoformat(), now, agv_id, (today - timedelta(days=30)).isoformat(), now),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO vehicle_documents(garage_vehicle_id, doc_type, title, doc_number_masked, expiry_date, notes, created_at)
+                    VALUES (?, 'insurance', 'KTM Comprehensive 5-Year Bundle', 'POL-****-3902', ?, 'Valid comprehensive cover', ?),
+                           (?, 'puc', 'BS6 Emission Certificate', 'PUC-****-9402', ?, 'Valid for 1 year', ?)
+                    """,
+                    (agv_id, (today + timedelta(days=240)).isoformat(), now, agv_id, (today + timedelta(days=15)).isoformat(), now),
+                )
+
+        # 5. Seed Reverse Auction Part Requests + Competing Seller Quotations + Counteroffer
+        if conn.execute("SELECT COUNT(*) AS c FROM part_requests").fetchone()["c"] == 0:
+            now_dt = datetime.now(timezone.utc).replace(microsecond=0)
+            exp_72 = (now_dt + timedelta(hours=72)).isoformat()
+            exp_48 = (now_dt + timedelta(hours=48)).isoformat()
+            exp_past = (now_dt - timedelta(hours=4)).isoformat()
+
+            pr1_id = conn.execute(
+                """
+                INSERT INTO part_requests(
+                    buyer_id, vehicle_category, make, model, variant, year, part_name, part_category,
+                    oem_number, condition_pref, quantity, budget_max, location, notes, expires_at, status, reopen_count, created_at, updated_at
+                )
+                VALUES (?, 'bike', 'KTM', '390 Duke', 'Gen-3 LC4c', 2024, 'Brembo Sintered Front Brake Pads', 'Brakes', 'BRM-07BB37SA', 'new_oem', 1, 4500, 'Bengaluru', 'Need genuine sealed Brembo pads with GST bill.', ?, 'quoted', 0, ?, ?)
+                """,
+                (admin_id, exp_72, now, now),
+            ).lastrowid
+            q1_id = conn.execute(
+                """
+                INSERT INTO seller_quotations(
+                    part_request_id, seller_id, unit_price, delivery_fee, condition, fitment_confidence,
+                    warranty_terms, delivery_days, notes, status, created_at, updated_at
+                )
+                VALUES (?, ?, 4150, 120, 'new_oem', 'confirmed_fit', '12 months Brembo India warranty', 2, 'In stock, same-day dispatch from Pune.', 'countered', ?, ?)
+                """,
+                (pr1_id, parts1_id, now, now),
+            ).lastrowid
+            conn.execute(
+                """
+                INSERT INTO seller_quotations(
+                    part_request_id, seller_id, unit_price, delivery_fee, condition, fitment_confidence,
+                    warranty_terms, delivery_days, notes, status, created_at, updated_at
+                )
+                VALUES (?, ?, 3650, 150, 'new_aftermarket', 'possible_match', '6 months replacement warranty', 3, 'Sintered aftermarket equivalent.', 'submitted', ?, ?)
+                """,
+                (pr1_id, parts2_id, now, now),
+            )
+            conn.execute(
+                """
+                INSERT INTO counter_offers(quotation_id, sender_id, sender_role, proposed_price, message, status, created_at)
+                VALUES (?, ?, 'buyer', 3900, 'Can you do ₹3,900 unit price with 2-day Bengaluru delivery?', 'pending', ?)
+                """,
+                (q1_id, admin_id, now),
+            )
+
+            pr2_id = conn.execute(
+                """
+                INSERT INTO part_requests(
+                    buyer_id, vehicle_category, make, model, variant, year, part_name, part_category,
+                    oem_number, condition_pref, quantity, budget_max, location, notes, expires_at, status, reopen_count, created_at, updated_at
+                )
+                VALUES (?, 'bike', 'Royal Enfield', 'Classic 350', 'Signals', 2024, 'Touring Windscreen & Sump Guard', 'Body & Aero', 'RE-KXA00120', 'new_oem', 1, 5200, 'Pune', 'Looking for genuine RE touring kit.', ?, 'open', 0, ?, ?)
+                """,
+                (cust_id, exp_48, now, now),
+            ).lastrowid
+
+            conn.execute(
+                """
+                INSERT INTO part_requests(
+                    buyer_id, vehicle_category, make, model, variant, year, part_name, part_category,
+                    oem_number, condition_pref, quantity, budget_max, location, notes, expires_at, status, reopen_count, created_at, updated_at
+                )
+                VALUES (?, 'bike', 'Triumph', 'Street Triple 765', 'RS', 2023, 'Frame Slider Protection Kit', 'Body', NULL, 'any', 1, 7500, 'Bengaluru', 'Evotech or OEM frame sliders.', ?, 'open', 0, ?, ?)
+                """,
+                (admin_id, exp_past, now, now),
+            )
+
+        # 6. Seed Sample External Bike Evaluation History
+        if conn.execute("SELECT COUNT(*) AS c FROM vehicle_requests").fetchone()["c"] == 0:
+            for target_uid, mk, md, yr, odo, ask, loc in [
+                (admin_id, "Yamaha", "YZF-R15M", 2023, 6200, 178000, "Bengaluru"),
+                (cust_id, "Royal Enfield", "Himalayan 450", 2024, 5100, 275000, "Pune"),
+            ]:
+                from app.services.intelligence import estimate_vehicle_value
+                val = estimate_vehicle_value(conn, "bike", mk, md, yr, odo, asking_price=ask)
+                conn.execute(
+                    """
+                    INSERT INTO vehicle_requests(
+                        customer_id, category, make, model, year, odometer_km, asking_price,
+                        location, notes, seller_contact_consent, estimate_low, estimate_high,
+                        estimate_date, data_basis, missing_info, limitations, status, created_at
+                    )
+                    VALUES (?, 'bike', ?, ?, ?, ?, ?, ?, 'Offline dealer quote check', 0, ?, ?, ?, ?, ?, ?, 'evaluated', ?)
+                    """,
+                    (
+                        target_uid, mk, md, yr, odo, ask, loc,
+                        val["estimate_low"], val["estimate_high"], val["estimate_date"],
+                        val["data_basis"], "[]", val["limitations"], now,
+                    ),
+                )
 
         # Verify exact 5 bikes per brand
         counts = conn.execute(

@@ -175,9 +175,14 @@ def get_file(
     finally:
         conn.close()
 
+    cache_header = (
+        "public, max-age=3600"
+        if row["visibility"] in ("public_listing", "public_part")
+        else ("private, no-store" if row["visibility"] in ("private_doc", "garage_doc") else "private, max-age=300")
+    )
     return FileResponse(
         path=str(file_path),
         media_type=row["mime_type"],
         filename=row["original_name"],
-        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=300"},
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": cache_header},
     )

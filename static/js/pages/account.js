@@ -1,5 +1,11 @@
 import { apiRequest, refreshSession, state, uploadFile } from "../api.js";
-import { esc, formatDate, formatINR, renderBadge, renderStatusBadge, renderTrustBadges, showToast } from "../components.js";
+import { esc, formatDate, formatINR, renderBadge, renderStatusBadge, renderTrustBadges, showToast, withSubmitLock } from "../components.js";
+
+function safeNextTarget() {
+  const next = new URLSearchParams(window.location.search).get("next") || "";
+  if (next.startsWith("/") && !next.startsWith("//") && next !== "/account") return next;
+  return "/account";
+}
 
 function safeParseList(raw) {
   try {
@@ -26,6 +32,19 @@ export async function renderAccount(container, onAuthChanged) {
           <div class="field full"><label for="login-email">Username or Email</label><input id="login-email" name="email" type="text" placeholder="admin or email@example.com" required /></div>
           <div class="field full"><label for="login-pass">Password</label><input id="login-pass" name="password" type="password" required /></div>
           <div class="field full"><button type="submit" class="btn btn-primary">Sign In</button></div>
+          ${state.publicSettings.enable_demo_role_hint ? `
+            <div class="field full">
+              <div class="small-text muted" style="margin-bottom:6px;">Quick-fill seeded account username (enter local password):</div>
+              <div class="flex-row">
+                <button type="button" class="btn btn-ghost btn-sm fill-user-btn" data-u="aarav.mehta@autosphere.in">Customer</button>
+                <button type="button" class="btn btn-ghost btn-sm fill-user-btn" data-u="rohan.deshmukh@autosphere.in">Seller</button>
+                <button type="button" class="btn btn-ghost btn-sm fill-user-btn" data-u="apex.moto@autosphere.in">Dealer</button>
+                <button type="button" class="btn btn-ghost btn-sm fill-user-btn" data-u="kaveri.spares@autosphere.in">Parts Seller</button>
+                <button type="button" class="btn btn-ghost btn-sm fill-user-btn" data-u="vikram.joshi@autosphere.in">Inspector</button>
+                <button type="button" class="btn btn-ghost btn-sm fill-user-btn" data-u="precision.pitstop@autosphere.in">Garage Partner</button>
+                <button type="button" class="btn btn-ghost btn-sm fill-user-btn" data-u="admin">Admin</button>
+              </div>
+            </div>` : ""}
         </form>
 
         <form id="register-form" class="card form-grid">
@@ -51,46 +70,61 @@ export async function renderAccount(container, onAuthChanged) {
       </div>
     `;
 
-    document.getElementById("login-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      try {
-        await apiRequest("/api/auth/login", {
-          method: "POST",
-          body: { email: fd.get("email"), password: fd.get("password") },
-        });
-        await refreshSession();
-        onAuthChanged();
-        showToast("Signed in successfully!", "success");
-        window.appNavigate("/account");
-      } catch (err) {
-        showToast(err.message, "error");
-      }
+    container.querySelectorAll(".fill-user-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const emailEl = document.getElementById("login-email");
+        const passEl = document.getElementById("login-pass");
+        if (emailEl) emailEl.value = btn.dataset.u;
+        passEl?.focus();
+      });
     });
 
-    document.getElementById("register-form").addEventListener("submit", async (e) => {
+    const loginForm = document.getElementById("login-form");
+    loginForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      const fd = new FormData(e.target);
-      try {
-        await apiRequest("/api/auth/register", {
-          method: "POST",
-          body: {
-            full_name: fd.get("full_name"),
-            email: fd.get("email"),
-            password: fd.get("password"),
-            role: fd.get("role"),
-            city: fd.get("city") || null,
-            state: fd.get("state") || null,
-            phone: fd.get("phone") || null,
-          },
-        });
-        await refreshSession();
-        onAuthChanged();
-        showToast("Account created and signed in!", "success");
-        window.appNavigate("/account");
-      } catch (err) {
-        showToast(err.message, "error");
-      }
+      withSubmitLock(loginForm, async () => {
+        const fd = new FormData(loginForm);
+        try {
+          await apiRequest("/api/auth/login", {
+            method: "POST",
+            body: { email: fd.get("email"), password: fd.get("password") },
+          });
+          await refreshSession();
+          onAuthChanged();
+          showToast("Signed in successfully!", "success");
+          window.appNavigate(safeNextTarget());
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+    });
+
+    const regForm = document.getElementById("register-form");
+    regForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      withSubmitLock(regForm, async () => {
+        const fd = new FormData(regForm);
+        try {
+          await apiRequest("/api/auth/register", {
+            method: "POST",
+            body: {
+              full_name: fd.get("full_name"),
+              email: fd.get("email"),
+              password: fd.get("password"),
+              role: fd.get("role"),
+              city: fd.get("city") || null,
+              state: fd.get("state") || null,
+              phone: fd.get("phone") || null,
+            },
+          });
+          await refreshSession();
+          onAuthChanged();
+          showToast("Account created and signed in!", "success");
+          window.appNavigate(safeNextTarget());
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
     });
     return;
   }

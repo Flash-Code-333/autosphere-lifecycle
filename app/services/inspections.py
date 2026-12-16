@@ -20,13 +20,13 @@ CHECKLIST_TEMPLATE: list[tuple[str, str, str]] = [
     ("brakes", "brakes_main", "Brake Pads, Rotors/Drums & Hydraulic Response"),
     ("steering_suspension", "suspension_main", "Steering Play, Shocks & Suspension Bushings"),
     ("tyres_wheels", "tyres_main", "Tyre Tread Depth, Manufacturing Age & Wheels"),
-    ("exterior_body_paint", "exterior_main", "Exterior Panels, Paint Uniformity & Glass"),
-    ("interior", "interior_main", "Interior Controls, Upholstery & Warning Lights"),
+    ("exterior_body_paint", "exterior_main", "Fairing, Tank Panels, Paint & Windscreen"),
+    ("interior", "interior_main", "Handlebar Controls, Instrument Console & Switchgear"),
     ("electrical", "electrical_main", "Battery, Charging System, Lights & Electricals"),
     ("documents", "documents_main", "Document Verification & Chassis/Engine Match"),
-    ("structural_accident", "structural_main", "Structural Pillars, Aprons & Accident/Flood Signs"),
+    ("structural_accident", "structural_main", "Frame, Forks, Swingarm & Accident/Flood Signs"),
     ("obd_diagnostics", "obd_main", "OBD-II Scanner Diagnostics (If Equipment Available)"),
-    ("test_drive", "test_drive_main", "Authorized Road Test Drive (Only If Safe & Lawful)"),
+    ("test_drive", "test_drive_main", "Authorized Test Ride (Only If Safe & Lawful)"),
 ]
 
 
@@ -207,11 +207,7 @@ def create_inspection_booking(conn: sqlite3.Connection, payload: dict[str, Any],
         vehicle_id = gv["vehicle_id"]
         category = gv["category"]
 
-    base_fee = get_setting_float(
-        conn,
-        "inspection_fee_car" if category == "car" else "inspection_fee_bike",
-        1499.0 if category == "car" else 699.0,
-    )
+    base_fee = get_setting_float(conn, "inspection_fee_bike", 699.0)
     multiplier = 1.4 if payload["package_type"] == "ppi_comprehensive" else 1.0
     fee_amount = round(base_fee * multiplier, 2)
     comm_rate = get_setting_float(conn, "inspection_commission_rate", 0.15)

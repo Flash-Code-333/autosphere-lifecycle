@@ -11,7 +11,7 @@
   display: grid;
   grid-template-columns: 58px 1fr 68px;
   background:
-    radial-gradient(56% 68% at 50% 48%, #2e3239 0%, #1d2025 56%, #14161a 100%);
+    radial-gradient(56% 68% at 50% 48%, rgba(255, 90, 0, 0.05) 0%, rgba(24, 26, 30, 0.14) 58%, rgba(18, 20, 24, 0.28) 100%);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   overflow: hidden;
 }
@@ -109,7 +109,7 @@
 .moto-hero-bgword {
   position: relative;
   z-index: 1;
-  font-size: clamp(68px, 14.5vw, 210px);
+  font-size: clamp(42px, 13.5vw, 210px);
   font-weight: 900;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -188,7 +188,7 @@
 .moto-hero-model-line {
   font-size: clamp(13px, 1.3vw, 17px);
   font-weight: 650;
-  letter-spacing: 0.42em;
+  letter-spacing: clamp(0.16em, 0.4vw, 0.42em);
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.74);
   margin: 0;
@@ -414,7 +414,10 @@
   border-radius: 4px;
   background: #131519;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  min-width: min(260px, 100%);
+  min-width: 0;
+  width: 100%;
+  max-width: 340px;
+  flex: 1 1 220px;
 }
 
 .lineup-search-box:focus-within {
@@ -427,7 +430,9 @@
   outline: 0;
   color: #ffffff;
   font-size: 13px;
-  width: 190px;
+  flex: 1;
+  min-width: 0;
+  width: auto;
 }
 
 .lineup-search-box input::placeholder {
@@ -635,7 +640,7 @@
 /* ===== Marketplace Bike Card (.other-card — Compact Gunmetal Studio + Orange Tick) ===== */
 .other-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 18px;
 }
 
@@ -654,8 +659,6 @@
   display: flex;
   flex-direction: column;
   cursor: pointer;
-  transform: translateZ(0);
-  will-change: transform;
   transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease, box-shadow 0.22s ease;
 }
 
@@ -912,6 +915,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -967,8 +971,6 @@
   justify-content: space-between;
   gap: 18px;
   min-height: 250px;
-  transform: translateZ(0);
-  will-change: transform;
 }
 
 .spec-card-head {
@@ -1224,7 +1226,7 @@
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
   gap: 14px;
 }
 
@@ -1236,8 +1238,10 @@
   border-top: 2px solid var(--accent);
   border-radius: 6px;
   padding: 16px;
-  transform: translateZ(0);
-  will-change: transform;
+}
+
+.kpi-card.border-glow-card {
+  border-top: 2px solid var(--accent);
 }
 
 .kpi-label {
@@ -1262,8 +1266,6 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 6px;
   padding: 16px;
-  transform: translateZ(0);
-  will-change: transform;
 }
 
 .diagram-zone {
@@ -1358,4 +1360,61 @@
 #insp-detail.is-loading {
   opacity: 0.62;
   pointer-events: none;
+}
+
+/* ===== Dedicated Page Responsive Layouts ===== */
+.parts-finder-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.inspections-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.5fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.similar-bikes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+  gap: 14px;
+}
+
+.msg-compose-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.msg-compose-text {
+  flex: 2 1 220px;
+  min-width: 0;
+}
+
+.msg-compose-file {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+@media (max-width: 960px) {
+  .parts-finder-layout,
+  .inspections-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .msg-compose-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .msg-compose-text,
+  .msg-compose-file {
+    flex: none;
+    width: 100%;
+  }
 }

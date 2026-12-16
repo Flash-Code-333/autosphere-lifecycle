@@ -84,7 +84,6 @@ class Settings:
     max_upload_bytes: int
     session_ttl_hours: int
     cookie_secure: bool
-    default_inspection_fee_car: float
     default_inspection_fee_bike: float
     default_parts_commission_rate: float
     default_inspection_commission_rate: float
@@ -128,7 +127,6 @@ def load_settings(database_path_override: Optional[Path] = None, upload_dir_over
         max_upload_bytes=max_mb * 1024 * 1024,
         session_ttl_hours=int(os.environ.get("SESSION_TTL_HOURS", "24")),
         cookie_secure=cookie_secure,
-        default_inspection_fee_car=float(os.environ.get("DEFAULT_INSPECTION_FEE_CAR", "1499")),
         default_inspection_fee_bike=float(os.environ.get("DEFAULT_INSPECTION_FEE_BIKE", "699")),
         default_parts_commission_rate=float(os.environ.get("DEFAULT_PARTS_COMMISSION_RATE", "0.05")),
         default_inspection_commission_rate=float(os.environ.get("DEFAULT_INSPECTION_COMMISSION_RATE", "0.15")),

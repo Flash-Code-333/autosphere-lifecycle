@@ -27,6 +27,7 @@ class FrontendAndSmokeTests(unittest.TestCase):
             "/static/build/app.css",
             "/static/js/api.js",
             "/static/js/components.js",
+            "/static/js/pages/home.js",
             "/static/assets/studio-hero-bg.webp",
             "/static/assets/about-road-bg.webp",
             "/static/brand-logos/ktm.svg",
@@ -42,6 +43,12 @@ class FrontendAndSmokeTests(unittest.TestCase):
         ]:
             res = client.get(asset)
             self.assertEqual(res.status_code, 200, f"Asset {asset} failed")
+            if asset == "/static/build/app.js":
+                self.assertIn("hexagon-pattern", res.text)
+            if asset == "/static/build/app.css":
+                self.assertIn("site-hexagon-bg", res.text)
+            if asset == "/static/js/pages/home.js":
+                self.assertIn("LINEUP_LIMIT = 5", res.text)
 
         health = client.get("/api/health")
         self.assertEqual(health.status_code, 200)
@@ -51,6 +58,11 @@ class FrontendAndSmokeTests(unittest.TestCase):
         api_missing = client.get("/api/does-not-exist")
         self.assertEqual(api_missing.status_code, 404)
         self.assertIn("detail", api_missing.json())
+
+        pub_settings = client.get("/api/orders/settings/public")
+        self.assertEqual(pub_settings.status_code, 200)
+        self.assertIn("inspection_fee_bike", pub_settings.json())
+        self.assertNotIn("inspection_fee_car", pub_settings.json())
 
     def test_assistive_part_image_helper_includes_disclaimer(self) -> None:
         user = ASGITestClient(self.app)

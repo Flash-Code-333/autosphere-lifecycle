@@ -219,8 +219,7 @@ def db_transaction(target: Union[Path, Settings]) -> Iterator[Any]:
 
 def _seed_default_settings(conn: Any, settings: Settings) -> None:
     defaults = [
-        ("inspection_fee_car", str(settings.default_inspection_fee_car), "Default PPI fee for cars (INR)"),
-        ("inspection_fee_bike", str(settings.default_inspection_fee_bike), "Default PPI fee for bikes (INR)"),
+        ("inspection_fee_bike", str(settings.default_inspection_fee_bike), "Default PPI fee for motorcycles (INR)"),
         ("parts_commission_rate", str(settings.default_parts_commission_rate), "Platform commission rate on parts orders (0-1)"),
         ("inspection_commission_rate", str(settings.default_inspection_commission_rate), "Platform commission rate on inspection fees (0-1)"),
         ("platform_title", settings.app_name, "Configurable platform display name"),

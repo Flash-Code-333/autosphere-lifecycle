@@ -63,19 +63,21 @@ def get_garage_vehicle_detail(conn: sqlite3.Connection, garage_vehicle_id: int, 
     vehicle = dict(conn.execute("SELECT * FROM vehicles WHERE id = ?", (gv["vehicle_id"],)).fetchone())
     today = date.today()
 
-    services = [
-        dict(r)
-        for r in conn.execute(
-            """
-            SELECT sr.*, u.full_name AS provider_name
-            FROM service_records sr
-            LEFT JOIN users u ON u.id = sr.provider_user_id
-            WHERE sr.garage_vehicle_id = ?
-            ORDER BY sr.service_date DESC, sr.id DESC
-            """,
-            (garage_vehicle_id,),
-        ).fetchall()
-    ]
+    services = []
+    for r in conn.execute(
+        """
+        SELECT sr.*, u.full_name AS provider_name
+        FROM service_records sr
+        LEFT JOIN users u ON u.id = sr.provider_user_id
+        WHERE sr.garage_vehicle_id = ?
+        ORDER BY sr.service_date DESC, sr.id DESC
+        """,
+        (garage_vehicle_id,),
+    ).fetchall():
+        sr = dict(r)
+        if sr.get("attachment_file_id"):
+            sr["attachment_url"] = f"/api/files/{sr['attachment_file_id']}"
+        services.append(sr)
     replacements = [
         dict(r)
         for r in conn.execute(
@@ -95,13 +97,15 @@ def get_garage_vehicle_detail(conn: sqlite3.Connection, garage_vehicle_id: int, 
         rem["computed_status"] = _compute_reminder_status(rem, gv["current_odometer"], today)
         reminders.append(rem)
 
-    expenses = [
-        dict(r)
-        for r in conn.execute(
-            "SELECT * FROM expense_records WHERE garage_vehicle_id = ? ORDER BY expense_date DESC, id DESC",
-            (garage_vehicle_id,),
-        ).fetchall()
-    ]
+    expenses = []
+    for r in conn.execute(
+        "SELECT * FROM expense_records WHERE garage_vehicle_id = ? ORDER BY expense_date DESC, id DESC",
+        (garage_vehicle_id,),
+    ).fetchall():
+        ex = dict(r)
+        if ex.get("attachment_file_id"):
+            ex["attachment_url"] = f"/api/files/{ex['attachment_file_id']}"
+        expenses.append(ex)
     docs_raw = [
         dict(r)
         for r in conn.execute(
@@ -396,3 +400,72 @@ def get_shared_resale_summary(conn: sqlite3.Connection, share_token: str) -> dic
             "Entries distinguish between 'user_entered' and 'provider_verified' records."
         ),
     }
+
+
+_GARAGE_CHILD_TABLES = {
+    "services": "service_records",
+    "replacements": "replacement_records",
+    "reminders": "maintenance_reminders",
+    "expenses": "expense_records",
+    "documents": "vehicle_documents",
+}
+
+
+def update_garage_vehicle(conn: sqlite3.Connection, garage_vehicle_id: int, payload: dict[str, Any], user: dict) -> dict[str, Any]:
+    gv = _require_garage_owner(conn, garage_vehicle_id, user)
+    now = utc_now_iso()
+
+    nickname = payload["nickname"] if "nickname" in payload and payload["nickname"] is not None else gv["nickname"]
+    current_odo = int(payload["current_odometer"]) if payload.get("current_odometer") is not None else gv["current_odometer"]
+    purchase_date = payload["purchase_date"] if "purchase_date" in payload and payload["purchase_date"] is not None else gv["purchase_date"]
+    purchase_price = payload["purchase_price"] if "purchase_price" in payload and payload["purchase_price"] is not None else gv["purchase_price"]
+    notes = payload["notes"] if "notes" in payload and payload["notes"] is not None else gv["notes"]
+
+    conn.execute(
+        """
+        UPDATE user_garage_vehicles
+        SET nickname = ?, current_odometer = ?, purchase_date = ?, purchase_price = ?, notes = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (nickname, current_odo, purchase_date, purchase_price, notes, now, garage_vehicle_id),
+    )
+
+    veh = conn.execute("SELECT * FROM vehicles WHERE id = ?", (gv["vehicle_id"],)).fetchone()
+    if veh:
+        color = payload["color"] if payload.get("color") is not None else veh["color"]
+        reg_prefix = payload["reg_prefix_masked"] if payload.get("reg_prefix_masked") is not None else veh["reg_prefix_masked"]
+        city = payload["city"] if payload.get("city") is not None else veh["city"]
+        state = payload["state"] if payload.get("state") is not None else veh["state"]
+        veh_odo = current_odo if gv["acquired_source"] == "external" else max(veh["odometer_km"], current_odo)
+        conn.execute(
+            """
+            UPDATE vehicles
+            SET color = ?, reg_prefix_masked = ?, city = ?, state = ?, odometer_km = ?
+            WHERE id = ?
+            """,
+            (color, reg_prefix, city, state, veh_odo, gv["vehicle_id"]),
+        )
+
+    record_audit(conn, user["id"], user["roles"][0], "garage_vehicle_updated", "user_garage_vehicle", garage_vehicle_id)
+    return get_garage_vehicle_detail(conn, garage_vehicle_id, user)
+
+
+def delete_garage_vehicle(conn: sqlite3.Connection, garage_vehicle_id: int, user: dict) -> dict[str, Any]:
+    _require_garage_owner(conn, garage_vehicle_id, user)
+    conn.execute("DELETE FROM user_garage_vehicles WHERE id = ?", (garage_vehicle_id,))
+    record_audit(conn, user["id"], user["roles"][0], "garage_vehicle_deleted", "user_garage_vehicle", garage_vehicle_id)
+    return {"deleted": True, "id": garage_vehicle_id}
+
+
+def delete_garage_record(conn: sqlite3.Connection, kind: str, record_id: int, user: dict) -> dict[str, Any]:
+    table = _GARAGE_CHILD_TABLES.get(kind)
+    if not table:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported garage record type.")
+    row = conn.execute(f"SELECT id, garage_vehicle_id FROM {table} WHERE id = ?", (record_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Garage record not found.")
+    gv_id = row["garage_vehicle_id"]
+    _require_garage_owner(conn, gv_id, user)
+    conn.execute(f"DELETE FROM {table} WHERE id = ?", (record_id,))
+    record_audit(conn, user["id"], user["roles"][0], f"garage_{kind}_deleted", table, record_id)
+    return get_garage_vehicle_detail(conn, gv_id, user)

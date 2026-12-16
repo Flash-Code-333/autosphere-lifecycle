@@ -12,14 +12,6 @@ from PIL import Image
 # Synthetic academic reference dataset (INR) for fallback when local platform comparables are sparse.
 # Clearly disclosed in docs/MODEL_CARD.md and API responses as synthetic prototype reference data.
 SYNTHETIC_REFERENCE_POINTS: list[dict[str, Any]] = [
-    {"category": "car", "make": "Maruti Suzuki", "model": "Swift", "year": 2021, "odometer_km": 32000, "price": 620000},
-    {"category": "car", "make": "Maruti Suzuki", "model": "Swift", "year": 2019, "odometer_km": 48000, "price": 510000},
-    {"category": "car", "make": "Hyundai", "model": "i20", "year": 2020, "odometer_km": 38000, "price": 685000},
-    {"category": "car", "make": "Hyundai", "model": "Creta", "year": 2021, "odometer_km": 42000, "price": 1180000},
-    {"category": "car", "make": "Tata", "model": "Nexon", "year": 2022, "odometer_km": 24000, "price": 940000},
-    {"category": "car", "make": "Honda", "model": "City", "year": 2019, "odometer_km": 52000, "price": 780000},
-    {"category": "car", "make": "Mahindra", "model": "XUV300", "year": 2021, "odometer_km": 35000, "price": 860000},
-    {"category": "car", "make": "Toyota", "model": "Innova Crysta", "year": 2018, "odometer_km": 78000, "price": 1420000},
     {"category": "bike", "make": "Royal Enfield", "model": "Classic 350", "year": 2021, "odometer_km": 14000, "price": 168000},
     {"category": "bike", "make": "Royal Enfield", "model": "Meteor 350", "year": 2022, "odometer_km": 9500, "price": 182000},
     {"category": "bike", "make": "Yamaha", "model": "R15 V4", "year": 2022, "odometer_km": 11000, "price": 156000},
@@ -36,15 +28,27 @@ def _adjust_comparable_price(
     comp_km: int,
     target_year: int,
     target_km: int,
-    category: str,
+    category: str = "bike",
 ) -> float:
     year_diff = target_year - comp_year
-    annual_rate = 0.08 if category == "car" else 0.09
+    annual_rate = 0.09
     adjusted = comp_price * ((1.0 + annual_rate) ** year_diff)
     km_diff = target_km - comp_km
-    km_penalty_per_10k = 0.025 if category == "car" else 0.035
+    km_penalty_per_10k = 0.035
     km_factor = max(0.65, min(1.25, 1.0 - (km_diff / 10000.0) * km_penalty_per_10k))
     return max(15000.0, adjusted * km_factor)
+
+
+def _model_matches(query_model: str, candidate_model: str) -> bool:
+    q = query_model.strip().lower()
+    c = candidate_model.strip().lower()
+    if not q or not c:
+        return False
+    if q in c or c in q:
+        return True
+    q_tokens = {tok for tok in q.replace("-", " ").split() if len(tok) >= 2}
+    c_tokens = {tok for tok in c.replace("-", " ").split() if len(tok) >= 2}
+    return bool(q_tokens and q_tokens.issubset(c_tokens))
 
 
 def estimate_vehicle_value(
@@ -79,12 +83,12 @@ def estimate_vehicle_value(
     exact_comps = [
         {**r, "source": "platform_demo" if r.get("is_demo") else "platform_listing"}
         for r in platform_rows
-        if r["make"].strip().lower() == make_norm and model_norm in r["model"].strip().lower()
+        if r["make"].strip().lower() == make_norm and _model_matches(model_norm, r["model"])
     ]
     synth_exact = [
         {**r, "source": "synthetic_academic_reference"}
         for r in SYNTHETIC_REFERENCE_POINTS
-        if r["category"] == category and r["make"].lower() == make_norm and model_norm in r["model"].lower()
+        if r["category"] == category and r["make"].lower() == make_norm and _model_matches(model_norm, r["model"])
     ]
 
     pool = exact_comps + synth_exact
@@ -210,23 +214,14 @@ def compute_listing_completeness(
 
 
 def generate_smart_reminders(category: str, current_odometer: int, today: Optional[date] = None) -> list[dict[str, Any]]:
-    """Rule-based predictive maintenance baseline by vehicle category and odometer."""
+    """Rule-based predictive maintenance baseline for motorcycles by odometer."""
     ref_day = today or date.today()
-    rules = (
-        [
-            {"title": "Engine Oil & Oil Filter Service", "category": "engine", "interval_km": 10000, "interval_days": 365},
-            {"title": "Brake Pad & Fluid Inspection", "category": "brakes", "interval_km": 15000, "interval_days": 365},
-            {"title": "Wheel Alignment & Tyre Rotation", "category": "tyres", "interval_km": 10000, "interval_days": 180},
-            {"title": "Annual Insurance & PUC Check", "category": "documents", "interval_km": None, "interval_days": 365},
-        ]
-        if category == "car"
-        else [
-            {"title": "Engine Oil & Chain Lubrication Service", "category": "engine", "interval_km": 3500, "interval_days": 120},
-            {"title": "Brake Shoe / Pad & Cable Inspection", "category": "brakes", "interval_km": 6000, "interval_days": 180},
-            {"title": "Air Filter & Spark Plug Check", "category": "filters", "interval_km": 8000, "interval_days": 240},
-            {"title": "Annual Insurance & PUC Check", "category": "documents", "interval_km": None, "interval_days": 365},
-        ]
-    )
+    rules = [
+        {"title": "Engine Oil & Chain Lubrication Service", "category": "engine", "interval_km": 3500, "interval_days": 120},
+        {"title": "Brake Shoe / Pad & Cable Inspection", "category": "brakes", "interval_km": 6000, "interval_days": 180},
+        {"title": "Air Filter & Spark Plug Check", "category": "filters", "interval_km": 8000, "interval_days": 240},
+        {"title": "Annual Insurance & PUC Check", "category": "documents", "interval_km": None, "interval_days": 365},
+    ]
     out: list[dict[str, Any]] = []
     for r in rules:
         due_odo = None

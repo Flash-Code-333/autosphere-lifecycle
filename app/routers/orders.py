@@ -18,7 +18,6 @@ def public_fee_settings(settings: Settings = Depends(get_settings)):
         title_row = conn.execute("SELECT value FROM platform_settings WHERE key = 'platform_title'").fetchone()
         return {
             "platform_title": title_row["value"] if title_row else settings.app_name,
-            "inspection_fee_car": get_setting_float(conn, "inspection_fee_car", settings.default_inspection_fee_car),
             "inspection_fee_bike": get_setting_float(conn, "inspection_fee_bike", settings.default_inspection_fee_bike),
             "parts_commission_rate": get_setting_float(conn, "parts_commission_rate", settings.default_parts_commission_rate),
             "inspection_commission_rate": get_setting_float(conn, "inspection_commission_rate", settings.default_inspection_commission_rate),

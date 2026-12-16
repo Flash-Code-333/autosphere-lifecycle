@@ -1,12 +1,12 @@
 import { apiRequest, state, uploadFile } from "../api.js";
-import { closeModal, esc, formatDate, openModal, renderEmptyState, renderStatusBadge, showToast } from "../components.js";
+import { authReturnHref, closeModal, esc, formatDate, openModal, renderEmptyState, renderStatusBadge, showToast, withSubmitLock } from "../components.js";
 
 export async function renderMessages(container) {
   if (!state.user) {
     container.innerHTML = renderEmptyState(
       "Sign in to access Messages",
       "Chat safely with sellers, inspectors, and parts suppliers, attach files, or launch a simulated masked call without revealing phone numbers.",
-      `<a href="/account" data-link class="btn btn-primary">Sign In</a>`
+      `<a href="${esc(authReturnHref())}" data-link class="btn btn-primary">Sign In</a>`
     );
     return;
   }
@@ -106,9 +106,9 @@ export async function renderMessages(container) {
 
         ${isBlocked ? `<div class="alert alert-danger small-text" style="margin-top:10px;">This conversation is blocked. Messaging is disabled.</div>` : `
           <form id="msg-send-form" class="stack" style="margin-top:12px;">
-            <div class="flex-row">
-              <input id="msg-body" name="body" required placeholder="Type a message..." style="flex:1;padding:9px 10px;border:1px solid var(--border-strong);border-radius:6px;" />
-              <input id="msg-file" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" style="max-width:210px;" />
+            <div class="msg-compose-row">
+              <input id="msg-body" name="body" required class="msg-compose-text" aria-label="Message text" placeholder="Type a message..." />
+              <input id="msg-file" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" class="msg-compose-file" aria-label="Attach image or PDF" />
               <button type="submit" class="btn btn-primary btn-sm">Send</button>
             </div>
           </form>`}
@@ -118,22 +118,24 @@ export async function renderMessages(container) {
       if (form) {
         form.addEventListener("submit", async (e) => {
           e.preventDefault();
-          const body = threadEl.querySelector("#msg-body").value;
-          const fileInput = threadEl.querySelector("#msg-file");
-          try {
-            let attId = null;
-            if (fileInput.files && fileInput.files[0]) {
-              const up = await uploadFile(fileInput.files[0], "chat_attachment", "conversation", convId);
-              attId = up.file.id;
+          await withSubmitLock(form, async () => {
+            const body = threadEl.querySelector("#msg-body").value;
+            const fileInput = threadEl.querySelector("#msg-file");
+            try {
+              let attId = null;
+              if (fileInput.files && fileInput.files[0]) {
+                const up = await uploadFile(fileInput.files[0], "chat_attachment", "conversation", convId);
+                attId = up.file.id;
+              }
+              await apiRequest(`/api/conversations/${convId}/messages`, {
+                method: "POST",
+                body: { body, attachment_file_id: attId },
+              });
+              loadThread(convId);
+            } catch (err) {
+              showToast(err.message, "error");
             }
-            await apiRequest(`/api/conversations/${convId}/messages`, {
-              method: "POST",
-              body: { body, attachment_file_id: attId },
-            });
-            loadThread(convId);
-          } catch (err) {
-            showToast(err.message, "error");
-          }
+          });
         });
       }
 

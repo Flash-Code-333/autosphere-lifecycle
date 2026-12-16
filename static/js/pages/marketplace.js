@@ -3,6 +3,7 @@ import { apiRequest, state } from "../api.js";
 import { mountReact } from "../../react/mount.js";
 import BikeDetailsBento from "../../react/components/BikeDetailsBento.jsx";
 import {
+  authReturnHref,
   closeModal,
   esc,
   formatDate,
@@ -19,6 +20,7 @@ import {
   vehiclePlaceholderSvg,
   wireCompareButtons,
   wireFavoriteButtons,
+  withSubmitLock,
 } from "../components.js";
 
 export async function renderMarketplace(container) {
@@ -98,49 +100,106 @@ export async function renderMarketplace(container) {
           </select>
         </div>
       </div>
-      <div class="flex-row" style="margin-top:16px;">
-        <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
-        <button type="button" id="reset-filters-btn" class="btn btn-ghost btn-sm">Reset Filters</button>
+      <div class="flex-between" style="margin-top:16px;">
+        <div class="flex-row">
+          <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+          <button type="button" id="reset-filters-btn" class="btn btn-ghost btn-sm">Reset Filters</button>
+        </div>
+        <span id="market-count" class="small-text muted"></span>
       </div>
     </form>
 
     <div id="market-results" class="other-grid">
       <div class="state-box"><div class="spinner"></div><p>Loading ${esc(category)}s...</p></div>
     </div>
+    <div id="market-pagination" class="flex-between" style="margin-top:24px;" hidden></div>
   `;
 
   const form = document.getElementById("market-filter-form");
-  const load = async () => {
+  let currentPage = Math.max(1, Number(urlParams.get("page") || 1));
+  const PAGE_SIZE = 24;
+
+  const load = async (page = currentPage) => {
+    currentPage = page;
     const resEl = document.getElementById("market-results");
+    const countEl = document.getElementById("market-count");
+    const pagEl = document.getElementById("market-pagination");
     const fd = new FormData(form);
-    const qs = new URLSearchParams({ category, page_size: "60" });
+    const qs = new URLSearchParams({ category, page: String(currentPage), page_size: String(PAGE_SIZE) });
+    const urlSync = new URLSearchParams();
     for (const [k, v] of fd.entries()) {
-      if (String(v).trim()) qs.set(k, String(v).trim());
+      const val = String(v).trim();
+      if (val) {
+        qs.set(k, val);
+        if (k !== "sort" || val !== "newest") urlSync.set(k, val);
+      }
     }
+    if (currentPage > 1) urlSync.set("page", String(currentPage));
+    const newUrl = urlSync.toString() ? `${window.location.pathname}?${urlSync.toString()}` : window.location.pathname;
+    window.history.replaceState({}, "", newUrl);
+
     try {
       const data = await apiRequest(`/api/listings?${qs.toString()}`);
+      const total = Number(data.total || 0);
+      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (countEl) {
+        countEl.textContent = `${total} motorcycle${total === 1 ? "" : "s"} found`;
+      }
       if (!data.items.length) {
         resEl.innerHTML = `<div style="grid-column:1/-1;">${renderEmptyState("No matching vehicles found", "Try broadening your price, year, or location filters.")}</div>`;
+        if (pagEl) pagEl.hidden = true;
         return;
       }
       const qVal = String(fd.get("q") || "").trim();
       resEl.innerHTML = data.items.map((item) => renderVehicleCard(item, { highlightQuery: qVal })).join("");
       wireFavoriteButtons(resEl);
       wireCompareButtons(resEl);
+
+      if (pagEl) {
+        if (totalPages > 1) {
+          pagEl.hidden = false;
+          pagEl.innerHTML = `
+            <span class="small-text muted">Page ${currentPage} of ${totalPages} (${total} total)</span>
+            <div class="flex-row">
+              <button type="button" id="mkt-prev-btn" class="btn btn-secondary btn-sm" ${currentPage <= 1 ? "disabled" : ""}>← Previous</button>
+              <button type="button" id="mkt-next-btn" class="btn btn-secondary btn-sm" ${currentPage >= totalPages ? "disabled" : ""}>Next →</button>
+            </div>
+          `;
+          pagEl.querySelector("#mkt-prev-btn")?.addEventListener("click", () => {
+            load(currentPage - 1);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          });
+          pagEl.querySelector("#mkt-next-btn")?.addEventListener("click", () => {
+            load(currentPage + 1);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          });
+        } else {
+          pagEl.hidden = true;
+          pagEl.innerHTML = "";
+        }
+      }
     } catch (err) {
       resEl.innerHTML = `<div class="alert alert-danger" style="grid-column:1/-1;">${esc(err.message)}</div>`;
     }
   };
 
+  let qTimer = null;
+  form.querySelector("#f-q")?.addEventListener("input", () => {
+    clearTimeout(qTimer);
+    qTimer = setTimeout(() => load(1), 180);
+  });
+  form.querySelectorAll("select").forEach((sel) => {
+    sel.addEventListener("change", () => load(1));
+  });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
-    load();
+    load(1);
   });
   document.getElementById("reset-filters-btn").addEventListener("click", () => {
     form.reset();
-    load();
+    load(1);
   });
-  await load();
+  await load(currentPage);
 }
 
 export async function renderListingDetail(container, listingId) {
@@ -246,7 +305,7 @@ export async function renderListingDetail(container, listingId) {
     const openBookPpiModal = () => {
       if (!state.user) {
         showToast("Please sign in first to book an inspection.", "error");
-        window.appNavigate("/account");
+        window.appNavigate(authReturnHref());
         return;
       }
       openModal("Book Pre-Purchase Inspection (PPI/PDI)", `
@@ -314,7 +373,7 @@ export async function renderListingDetail(container, listingId) {
     const handleChatSeller = async () => {
       if (!state.user) {
         showToast("Please sign in to message the seller.", "error");
-        window.appNavigate("/account");
+        window.appNavigate(authReturnHref());
         return;
       }
       if (state.user.id === item.seller_id) {
@@ -340,7 +399,7 @@ export async function renderListingDetail(container, listingId) {
     const handleAddToGarage = async () => {
       if (!state.user) {
         showToast("Sign in to add vehicles to My Garage.", "error");
-        window.appNavigate("/account");
+        window.appNavigate(authReturnHref());
         return;
       }
       try {

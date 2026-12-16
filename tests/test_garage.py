@@ -76,6 +76,29 @@ class GarageTests(unittest.TestCase):
         self.assertNotIn("documents", shared)
         self.assertEqual(anon.get(f"/api/files/{doc_fid}").status_code, 403)
 
+        # Owner can update vehicle odometer/nickname, and non-owner is blocked
+        self.assertEqual(
+            partner.patch(f"/api/garage/vehicles/{gv_id}", json_body={"current_odometer": 15000}).status_code,
+            403,
+        )
+        upd = owner.patch(
+            f"/api/garage/vehicles/{gv_id}",
+            json_body={"nickname": "Highway Bullet", "current_odometer": 14200},
+        )
+        self.assertEqual(upd.status_code, 200)
+        self.assertEqual(upd.json()["garage_vehicle"]["nickname"], "Highway Bullet")
+        self.assertEqual(upd.json()["garage_vehicle"]["current_odometer"], 14200)
+
+        # Owner can delete a child service record and finally delete the garage vehicle
+        svc_id = detail["services"][0]["id"]
+        del_svc = owner.request("DELETE", f"/api/garage/services/{svc_id}")
+        self.assertEqual(del_svc.status_code, 200)
+        self.assertEqual(len(del_svc.json()["services"]), 1)
+
+        del_gv = owner.request("DELETE", f"/api/garage/vehicles/{gv_id}")
+        self.assertEqual(del_gv.status_code, 200)
+        self.assertEqual(owner.get("/api/garage/vehicles").json()["vehicles"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

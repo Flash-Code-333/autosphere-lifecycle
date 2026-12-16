@@ -174,7 +174,7 @@ export function renderVehicleCard(item, options = {}) {
   const { highlightQuery = "", extraClass = "" } = options;
   const v = item.vehicle;
   const thumb = item.gallery && item.gallery.length
-    ? `<img src="${esc(item.gallery[0].url)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" loading="lazy" />`
+    ? `<img src="${esc(item.gallery[0].url)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" loading="lazy" decoding="async" />`
     : vehiclePlaceholderSvg();
 
   const favs = getFavorites();
@@ -368,20 +368,35 @@ export function showToast(message, type = "info") {
   }, 4200);
 }
 
+let _lastFocusedBeforeModal = null;
+
 export function openModal(title, bodyHtml, onReady = null) {
   const root = document.getElementById("modal-root");
   const titleEl = document.getElementById("modal-title");
   const bodyEl = document.getElementById("modal-body");
   if (!root || !titleEl || !bodyEl) return;
+  if (root.classList.contains("hidden") && document.activeElement instanceof HTMLElement) {
+    _lastFocusedBeforeModal = document.activeElement;
+  }
   titleEl.textContent = title;
   bodyEl.innerHTML = bodyHtml;
   root.classList.remove("hidden");
   if (onReady) onReady(bodyEl);
+  requestAnimationFrame(() => {
+    const focusTarget =
+      bodyEl.querySelector("input:not([type='hidden']):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href]") ||
+      document.getElementById("modal-close-btn");
+    focusTarget?.focus({ preventScroll: true });
+  });
 }
 
 export function closeModal() {
   const root = document.getElementById("modal-root");
   if (root) root.classList.add("hidden");
+  if (_lastFocusedBeforeModal && _lastFocusedBeforeModal.isConnected) {
+    _lastFocusedBeforeModal.focus({ preventScroll: true });
+  }
+  _lastFocusedBeforeModal = null;
 }
 
 export function renderEmptyState(title, message, ctaHtml = "") {
@@ -400,4 +415,32 @@ export function renderPermissionDenied(requiredRoles) {
       <p>Your account does not currently have access to this workspace (requires: <strong>${esc(requiredRoles)}</strong>).</p>
       <a href="/account" data-link class="btn btn-secondary btn-sm">Go to Account</a>
     </div>`;
+}
+
+export function authReturnHref() {
+  const target = `${window.location.pathname}${window.location.search}`;
+  return target && target !== "/account"
+    ? `/account?next=${encodeURIComponent(target)}`
+    : "/account";
+}
+
+export async function withSubmitLock(target, task) {
+  const btn = target?.tagName === "FORM"
+    ? target.querySelector('button[type="submit"], input[type="submit"]')
+    : target;
+  if (btn?.disabled) return undefined;
+  const origText = btn ? btn.textContent : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.dataset.origLabel = origText;
+    if (btn.textContent) btn.textContent = "Working…";
+  }
+  try {
+    return await task();
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = btn.dataset.origLabel ?? origText;
+    }
+  }
 }

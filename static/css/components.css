@@ -101,8 +101,6 @@
   border-radius: 6px;
   padding: var(--space-24);
   box-shadow: var(--shadow-sm);
-  transform: translateZ(0);
-  will-change: transform;
   transition: border-color 0.22s ease, box-shadow 0.22s ease;
 }
 
@@ -287,8 +285,6 @@ input[type="file"] {
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 6px;
   background: var(--surface);
-  transform: translateZ(0);
-  will-change: transform;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -443,8 +439,6 @@ tr:last-child td {
   overflow-y: auto;
   padding: var(--space-24);
   box-shadow: var(--shadow-md);
-  transform: translateZ(0);
-  will-change: transform;
   -webkit-overflow-scrolling: touch;
   animation: ct-entre 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -461,4 +455,18 @@ tr:last-child td {
   border-bottom: 1px solid var(--border);
   padding-bottom: 14px;
   margin-bottom: 18px;
+}
+
+@media (max-width: 560px) {
+  .btn {
+    white-space: normal;
+    text-align: center;
+    max-width: 100%;
+  }
+  .card {
+    padding: 16px;
+  }
+  .modal-panel {
+    padding: 18px;
+  }
 }

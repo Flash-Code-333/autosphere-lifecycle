@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 
-const roots = new WeakMap();
+const roots = new Map();
 
 export function mountReact(hostEl, element) {
   if (!hostEl) return null;
@@ -19,5 +19,15 @@ export function unmountReact(hostEl) {
   if (root) {
     root.unmount();
     roots.delete(hostEl);
+  }
+}
+
+export function unmountReactIn(container) {
+  if (!container) return;
+  for (const [hostEl, root] of roots.entries()) {
+    if (!hostEl.isConnected || container.contains(hostEl)) {
+      root.unmount();
+      roots.delete(hostEl);
+    }
   }
 }

@@ -29,6 +29,8 @@ import "../css/pages.css";
 import "../css/react-theme.css";
 import "./components/BorderGlow.css";
 import { attachBorderGlowToElement } from "./components/BorderGlow.jsx";
+import { HexagonPattern } from "./components/HexagonPattern.jsx";
+import { unmountReactIn } from "./mount.js";
 
 const primaryNavigation = [
   { href: "/", label: "Home" },
@@ -44,7 +46,7 @@ const primaryNavigation = [
 
 function routeTo(container, path, onAccountUpdate) {
   if (path === "/" || path === "") return renderHome(container);
-  if (path === "/bikes" || path === "/cars") return renderMarketplace(container, "bike");
+  if (path === "/bikes") return renderMarketplace(container, "bike");
   if (path === "/compare") return renderBikeCompare(container);
   if (/^\/listings\/\d+$/.test(path)) {
     return renderListingDetail(container, path.split("/")[2]);
@@ -135,21 +137,24 @@ function HeaderQuickSearch() {
     if (!open) return;
     let cancelled = false;
     setLoading(true);
-    const qs = query.trim()
-      ? `?category=bike&q=${encodeURIComponent(query.trim())}&page_size=6`
-      : "?category=bike&page_size=6";
-    apiRequest(`/api/listings${qs}`)
-      .then((data) => {
-        if (!cancelled) setResults(data.items || []);
-      })
-      .catch(() => {
-        if (!cancelled) setResults([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    const timer = setTimeout(() => {
+      const qs = query.trim()
+        ? `?category=bike&q=${encodeURIComponent(query.trim())}&page_size=6`
+        : "?category=bike&page_size=6";
+      apiRequest(`/api/listings${qs}`)
+        .then((data) => {
+          if (!cancelled) setResults(data.items || []);
+        })
+        .catch(() => {
+          if (!cancelled) setResults([]);
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }, query.trim() ? 160 : 0);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [open, query]);
 
@@ -240,7 +245,13 @@ function HeaderQuickSearch() {
   );
 }
 
-function RoleLinks() {
+function isNavActive(href, path, isHome) {
+  if (href === "/") return isHome;
+  if (href === "/bikes") return path === "/bikes" || path.startsWith("/listings/");
+  return path.startsWith(href);
+}
+
+function getRoleLinks() {
   const links = [];
   if (hasRole("individual_seller", "dealer", "admin")) {
     links.push(["/dashboard/seller", "Seller Workspace"]);
@@ -252,6 +263,11 @@ function RoleLinks() {
     links.push(["/dashboard/inspector", "Inspector / Partner"]);
   }
   if (hasRole("admin")) links.push(["/dashboard/admin", "Admin Dashboard"]);
+  return links;
+}
+
+function RoleLinks() {
+  const links = getRoleLinks();
   if (!links.length) return null;
 
   return (
@@ -270,6 +286,7 @@ function RoleLinks() {
 
 function App() {
   const mainRef = useRef(null);
+  const headerRef = useRef(null);
   const [location, setLocation] = useState(
     () => window.location.pathname + window.location.search,
   );
@@ -348,23 +365,40 @@ function App() {
   }, [navigate]);
 
   useEffect(() => {
+    const headerEl = headerRef.current;
+    if (!headerEl) return undefined;
+    const syncHeaderHeight = () => {
+      const h = Math.ceil(headerEl.getBoundingClientRect().height);
+      if (h > 0) {
+        document.documentElement.style.setProperty("--header-height", `${h}px`);
+      }
+    };
+    syncHeaderHeight();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(syncHeaderHeight);
+    ro.observe(headerEl);
+    return () => ro.disconnect();
+  }, [sessionReady, location]);
+
+  useEffect(() => {
     const main = mainRef.current;
     if (!main) return undefined;
     const selector = [
-      ".card",
-      ".other-card",
-      ".spec-card",
-      ".kpi-card",
-      ".diagram-box",
-      ".state-box",
-      ".top-surface",
-      ".compare-matrix-wrap",
-      ".brand-loop-strip",
-      ".table-wrap",
+      ".card:not([data-bg-wired='1'])",
+      ".other-card:not([data-bg-wired='1'])",
+      ".spec-card:not([data-bg-wired='1'])",
+      ".kpi-card:not([data-bg-wired='1'])",
+      ".diagram-box:not([data-bg-wired='1'])",
+      ".top-surface:not([data-bg-wired='1'])",
+      ".brand-loop-strip:not([data-bg-wired='1'])",
     ].join(", ");
 
+    let rafId = 0;
     const applyGlowToContainers = () => {
-      main.querySelectorAll(selector).forEach((el) => {
+      rafId = 0;
+      const targets = main.querySelectorAll(selector);
+      if (!targets.length) return;
+      targets.forEach((el) => {
         if (el.closest("#hero-bike-stage") || el.classList.contains("magic-bento__card")) return;
         const isSmall = el.classList.contains("kpi-card") || el.classList.contains("other-card");
         attachBorderGlowToElement(el, {
@@ -376,15 +410,27 @@ function App() {
       });
     };
 
+    const scheduleGlow = (mutations) => {
+      if (rafId) return;
+      if (mutations && !mutations.some((m) => Array.from(m.addedNodes).some((n) => n.nodeType === 1 && !n.classList?.contains("edge-light")))) {
+        return;
+      }
+      rafId = requestAnimationFrame(applyGlowToContainers);
+    };
+
     applyGlowToContainers();
-    const observer = new MutationObserver(applyGlowToContainers);
+    const observer = new MutationObserver(scheduleGlow);
     observer.observe(main, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  }, [location, sessionReady]);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
+  }, [sessionReady]);
 
   useEffect(() => {
     if (!sessionReady || !mainRef.current) return;
     const main = mainRef.current;
+    unmountReactIn(main);
     main.innerHTML = `<div class="state-box" style="margin:32px auto;max-width:520px;"><div class="spinner" aria-hidden="true"></div><p>Loading platform workspace...</p></div>`;
     let active = true;
     Promise.resolve()
@@ -406,9 +452,32 @@ function App() {
 
   return (
     <>
+      <div className="site-hexagon-bg" aria-hidden="true">
+        <HexagonPattern
+          radius={40}
+          gap={4}
+          direction="horizontal"
+          className="hexagon-pattern--dark"
+          hexagons={[
+            [1, 1],
+            [3, 4],
+            [5, 2],
+            [7, 5],
+            [9, 1],
+            [11, 3],
+            [13, 6],
+            [15, 2],
+            [17, 4],
+            [20, 1],
+            [22, 5],
+            [25, 3],
+          ]}
+        />
+      </div>
+
       <a href="#main-content" className="skip-link">Skip to main content</a>
 
-      <header className={`site-header${megaOpen ? " mega-open" : ""}`}>
+      <header ref={headerRef} className={`site-header${megaOpen ? " mega-open" : ""}`}>
         <div className="site-header-bar">
           <div className="header-left">
             <a href="/" data-link aria-label="AutoSphere Moto Home" onClick={() => setMegaOpen(false)}>
@@ -419,9 +488,15 @@ function App() {
 
           <nav className="primary-nav" aria-label="Primary navigation">
             {primaryNavigation.map(({ href, label }) => {
-              const isAct = href === "/" ? isHome : (href === "/bikes" ? (path === "/bikes" || path === "/cars") : path.startsWith(href));
+              const isAct = isNavActive(href, path, isHome);
               return (
-                <a href={href} data-link className={`nav-link${isAct ? " active" : ""}`} key={href}>
+                <a
+                  href={href}
+                  data-link
+                  className={`nav-link${isAct ? " active" : ""}`}
+                  aria-current={isAct ? "page" : undefined}
+                  key={href}
+                >
                   <span>{label}</span>
                   {href === "/compare" && compareIds.length > 0 && (
                     <span className="nav-compare-pill">{compareIds.length}</span>
@@ -505,10 +580,11 @@ function App() {
               <span className="mega-label">Account &amp; Trust</span>
               <a href="/messages" data-link className={path === "/messages" ? "active" : ""}>Messages &amp; Masked Call</a>
               <a href="/account" data-link className={path === "/account" ? "active" : ""}>Account &amp; Verification</a>
-              {hasRole("individual_seller", "dealer", "admin") && <a href="/dashboard/seller" data-link>Seller Workspace</a>}
-              {hasRole("parts_seller", "admin") && <a href="/dashboard/parts-seller" data-link>Parts Seller Workspace</a>}
-              {hasRole("inspector", "garage_partner", "admin") && <a href="/dashboard/inspector" data-link>Inspector / Partner</a>}
-              {hasRole("admin") && <a href="/dashboard/admin" data-link>Admin Dashboard</a>}
+              {getRoleLinks().map(([href, label]) => (
+                <a href={href} data-link className={path === href ? "active" : ""} key={href}>
+                  {label}
+                </a>
+              ))}
             </div>
             <a href="/compare" data-link className="mega-feature">
               <div>
@@ -526,18 +602,44 @@ function App() {
 
       {menuOpen && (
         <nav id="mobile-nav" className="mobile-nav" aria-label="Mobile navigation">
-          {primaryNavigation.map(({ href, label }) => (
-            <a href={href} data-link key={href}>
-              {label}{href === "/compare" && compareIds.length > 0 ? ` (${compareIds.length})` : ""}
+          {primaryNavigation.map(({ href, label }) => {
+            const isAct = isNavActive(href, path, isHome);
+            return (
+              <a
+                href={href}
+                data-link
+                className={isAct ? "active" : ""}
+                aria-current={isAct ? "page" : undefined}
+                key={href}
+              >
+                {label}{href === "/compare" && compareIds.length > 0 ? ` (${compareIds.length})` : ""}
+              </a>
+            );
+          })}
+          {getRoleLinks().map(([href, label]) => (
+            <a
+              href={href}
+              data-link
+              className={`mobile-nav-role${path === href ? " active" : ""}`}
+              aria-current={path === href ? "page" : undefined}
+              key={href}
+            >
+              {label}
             </a>
           ))}
-          <a href="/account" data-link>Account ({userFirstName})</a>
+          <a
+            href="/account"
+            data-link
+            className={path === "/account" ? "active" : ""}
+            aria-current={path === "/account" ? "page" : undefined}
+          >
+            Account ({userFirstName})
+          </a>
         </nav>
       )}
 
       <main
         id="main-content"
-        key={location}
         ref={mainRef}
         className={`${isHome ? "is-home " : ""}container main-shell${hasRoles ? " has-role-bar" : ""}`}
         tabIndex="-1"

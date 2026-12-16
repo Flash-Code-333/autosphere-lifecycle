@@ -46,10 +46,10 @@ class MarketplaceAndPPITests(unittest.TestCase):
         lst_res = seller.post(
             "/api/listings",
             json_body={
-                "category": "car", "make": "Maruti Suzuki", "model": "Swift", "variant": "ZXi",
-                "year": 2021, "fuel_type": "Petrol", "transmission": "Manual", "odometer_km": 30000,
-                "city": "Pune", "state": "Maharashtra", "asking_price": 625000,
-                "description": "Well-maintained Swift with full service log.",
+                "category": "bike", "make": "Royal Enfield", "model": "Classic 350", "variant": "Signals",
+                "year": 2021, "fuel_type": "Petrol", "transmission": "Manual", "odometer_km": 14000,
+                "city": "Pune", "state": "Maharashtra", "asking_price": 172000,
+                "description": "Well-maintained Classic 350 with full service log.",
             },
         )
         self.assertEqual(lst_res.status_code, 201)
@@ -71,8 +71,8 @@ class MarketplaceAndPPITests(unittest.TestCase):
         vw = buyer.post(
             "/api/vehicle-want",
             json_body={
-                "category": "car", "make": "Maruti Suzuki", "model": "Swift", "year": 2021,
-                "odometer_km": 32000, "asking_price": 630000, "location": "Pune",
+                "category": "bike", "make": "Royal Enfield", "model": "Classic 350", "year": 2021,
+                "odometer_km": 15000, "asking_price": 175000, "location": "Pune",
                 "seller_contact_consent": False, "seller_contact_note": "Should be ignored without consent",
             },
         )

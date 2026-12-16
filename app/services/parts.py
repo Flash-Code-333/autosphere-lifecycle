@@ -13,6 +13,18 @@ from app.db import get_setting_float, utc_now_iso
 from app.services.audit import create_notification, record_audit, record_status_change
 
 
+def _model_match(a: str, b: str) -> bool:
+    al = a.strip().lower()
+    bl = b.strip().lower()
+    if not al or not bl:
+        return False
+    if al in bl or bl in al:
+        return True
+    at = {t for t in al.replace("-", " ").split() if len(t) >= 2}
+    bt = {t for t in bl.replace("-", " ").split() if len(t) >= 2}
+    return bool(at and bt and (at.issubset(bt) or bt.issubset(at)))
+
+
 def _evaluate_fitment(
     fitments: list[dict[str, Any]],
     target_vehicle: Optional[dict[str, Any]],
@@ -28,7 +40,7 @@ def _evaluate_fitment(
             "Select a vehicle from My Garage or enter exact vehicle specs to verify fitment.",
         )
 
-    t_cat = target_vehicle["category"].strip().lower()
+    t_cat = (target_vehicle.get("category") or "").strip().lower()
     t_make = target_vehicle["make"].strip().lower()
     t_model = target_vehicle["model"].strip().lower()
     t_year = int(target_vehicle["year"])
@@ -37,11 +49,11 @@ def _evaluate_fitment(
 
     best_possible = False
     for f in fitments:
-        if f["vehicle_category"].strip().lower() != t_cat:
+        if t_cat and f["vehicle_category"].strip().lower() != t_cat:
             continue
         if f["make"].strip().lower() != t_make:
             continue
-        if f["model"].strip().lower() not in t_model and t_model not in f["model"].strip().lower():
+        if not _model_match(f["model"], t_model):
             continue
         if not (int(f["year_from"]) <= t_year <= int(f["year_to"])):
             continue
@@ -95,7 +107,7 @@ def search_parts(conn: sqlite3.Connection, params: dict[str, Any], user: Optiona
         target_vehicle = dict(gv)
     elif params.get("make") and params.get("model") and params.get("year"):
         target_vehicle = {
-            "category": params.get("vehicle_category") or "car",
+            "category": params.get("vehicle_category") or None,
             "make": params["make"],
             "model": params["model"],
             "year": int(params["year"]),
@@ -121,64 +133,97 @@ def search_parts(conn: sqlite3.Connection, params: dict[str, Any], user: Optiona
         sql_args,
     ).fetchall()
 
-    results: list[dict[str, Any]] = []
-    condition_filter = params.get("condition")
+    if not parts_rows:
+        return {"target_vehicle": target_vehicle, "parts": []}
 
+    part_ids = [r["id"] for r in parts_rows]
+    ph = ",".join("?" for _ in part_ids)
+
+    fitments_by_part: dict[int, list[dict[str, Any]]] = {pid: [] for pid in part_ids}
+    for f in conn.execute(f"SELECT * FROM part_fitments WHERE part_id IN ({ph})", part_ids).fetchall():
+        fitments_by_part[f["part_id"]].append(dict(f))
+
+    condition_filter = params.get("condition")
+    listing_clauses = [f"pl.part_id IN ({ph})", "pl.status = 'active'"]
+    l_args: list[Any] = list(part_ids)
+    if condition_filter:
+        listing_clauses.append("pl.condition = ?")
+        l_args.append(condition_filter)
+
+    listings_by_part: dict[int, list[dict[str, Any]]] = {pid: [] for pid in part_ids}
+    for l in conn.execute(
+        f"""
+        SELECT pl.*, u.full_name AS seller_name, u.city AS seller_city,
+               COALESCE((SELECT AVG(rating) FROM reviews WHERE target_user_id = pl.seller_id), 0) AS seller_rating
+        FROM part_listings pl
+        JOIN users u ON u.id = pl.seller_id
+        WHERE {' AND '.join(listing_clauses)}
+        ORDER BY pl.price ASC
+        """,
+        l_args,
+    ).fetchall():
+        listings_by_part[l["part_id"]].append(dict(l))
+
+    active_alerts: set[int] = set()
+    if user:
+        for ar in conn.execute(
+            f"SELECT part_id FROM part_availability_alerts WHERE user_id = ? AND active = 1 AND part_id IN ({ph})",
+            [user["id"], *part_ids],
+        ).fetchall():
+            active_alerts.add(ar["part_id"])
+
+    zones = sorted({r["system_zone"] for r in parts_rows})
+    z_ph = ",".join("?" for _ in zones)
+    parts_by_zone: dict[str, list[dict[str, Any]]] = {z: [] for z in zones}
+    for ap in conn.execute(
+        f"SELECT id, name, brand, oem_number, system_zone FROM parts WHERE system_zone IN ({z_ph}) ORDER BY id DESC",
+        zones,
+    ).fetchall():
+        parts_by_zone[ap["system_zone"]].append({"id": ap["id"], "name": ap["name"], "brand": ap["brand"], "oem_number": ap["oem_number"]})
+
+    f_cat = (params.get("vehicle_category") or "").strip().lower()
+    f_make = (params.get("make") or "").strip().lower()
+    f_model = (params.get("model") or "").strip().lower()
+    f_year = int(params["year"]) if params.get("year") else None
+
+    results: list[dict[str, Any]] = []
     for pr in parts_rows:
         part = dict(pr)
-        fitments = [
-            dict(f)
-            for f in conn.execute("SELECT * FROM part_fitments WHERE part_id = ?", (part["id"],)).fetchall()
-        ]
-        # If vehicle_category filter is explicitly passed without full target_vehicle, filter by fitment category
-        if params.get("vehicle_category") and not target_vehicle:
-            if not any(f["vehicle_category"] == params["vehicle_category"] for f in fitments):
-                continue
+        fitments = fitments_by_part.get(part["id"], [])
 
-        fit_status, fit_label, fit_reason = _evaluate_fitment(fitments, target_vehicle)
         if target_vehicle:
-            # Keep only parts that at least match make/model or OEM if searched directly
+            t_cat = (target_vehicle.get("category") or "").strip().lower()
+            t_make = target_vehicle["make"].strip().lower()
             t_model = target_vehicle["model"].strip().lower()
             matches_vehicle = any(
-                f["vehicle_category"].lower() == target_vehicle["category"].lower()
-                and f["make"].lower() == target_vehicle["make"].strip().lower()
-                and (t_model in f["model"].strip().lower() or f["model"].strip().lower() in t_model)
+                (not t_cat or f["vehicle_category"].lower() == t_cat)
+                and f["make"].lower() == t_make
+                and _model_match(f["model"], t_model)
                 for f in fitments
             )
             if not matches_vehicle and not params.get("oem_number") and not params.get("q"):
                 continue
+        elif f_cat or f_make or f_model or f_year:
+            def _fit_ok(f: dict[str, Any]) -> bool:
+                if f_cat and f["vehicle_category"].strip().lower() != f_cat:
+                    return False
+                if f_make and f_make not in f["make"].strip().lower():
+                    return False
+                if f_model and not _model_match(f["model"], f_model):
+                    return False
+                if f_year and not (int(f["year_from"]) <= f_year <= int(f["year_to"])):
+                    return False
+                return True
 
-        listing_clauses = ["pl.part_id = ?", "pl.status = 'active'"]
-        l_args: list[Any] = [part["id"]]
-        if condition_filter:
-            listing_clauses.append("pl.condition = ?")
-            l_args.append(condition_filter)
+            if not any(_fit_ok(f) for f in fitments):
+                continue
 
-        listings = [
-            dict(l)
-            for l in conn.execute(
-                f"""
-                SELECT pl.*, u.full_name AS seller_name, u.city AS seller_city,
-                       COALESCE((SELECT AVG(rating) FROM reviews WHERE target_user_id = pl.seller_id), 0) AS seller_rating
-                FROM part_listings pl
-                JOIN users u ON u.id = pl.seller_id
-                WHERE {' AND '.join(listing_clauses)}
-                ORDER BY pl.price ASC
-                """,
-                l_args,
-            ).fetchall()
-        ]
+        fit_status, fit_label, fit_reason = _evaluate_fitment(fitments, target_vehicle)
+        listings = listings_by_part.get(part["id"], [])
         if condition_filter and not listings:
             continue
 
-        # Alternatives in same system_zone
-        alts = [
-            dict(a)
-            for a in conn.execute(
-                "SELECT id, name, brand, oem_number FROM parts WHERE system_zone = ? AND id != ? LIMIT 3",
-                (part["system_zone"], part["id"]),
-            ).fetchall()
-        ]
+        alts = [a for a in parts_by_zone.get(part["system_zone"], []) if a["id"] != part["id"]][:3]
 
         part["is_safety_critical"] = bool(part["is_safety_critical"])
         part["safety_warning"] = (
@@ -194,6 +239,7 @@ def search_parts(conn: sqlite3.Connection, params: dict[str, Any], user: Optiona
         part["min_price"] = min((l["price"] for l in listings), default=None)
         part["max_price"] = max((l["price"] for l in listings), default=None)
         part["alternatives"] = alts
+        part["user_alert_active"] = part["id"] in active_alerts
         results.append(part)
 
     # Prioritize confirmed_fit first when filtering by vehicle
@@ -717,4 +763,103 @@ def reopen_part_request(conn: sqlite3.Connection, part_request_id: int, buyer: d
     )
     record_status_change(conn, "part_request", part_request_id, req["status"], "reopened", buyer["id"], "Reopened for fresh quotations")
     updated = conn.execute("SELECT * FROM part_requests WHERE id = ?", (part_request_id,)).fetchone()
+    return _enrich_part_request(conn, updated)
+
+
+def respond_to_counter_offer(conn: sqlite3.Connection, quotation_id: int, action: str, actor: dict) -> dict[str, Any]:
+    q = conn.execute("SELECT * FROM seller_quotations WHERE id = ?", (quotation_id,)).fetchone()
+    if not q:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quotation not found.")
+    req = conn.execute("SELECT * FROM part_requests WHERE id = ?", (q["part_request_id"],)).fetchone()
+    if req["status"] not in ("open", "quoted", "reopened"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Request is no longer active.")
+
+    latest_co = conn.execute(
+        "SELECT * FROM counter_offers WHERE quotation_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1",
+        (quotation_id,),
+    ).fetchone()
+    if not latest_co:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No pending counteroffer to respond to.")
+
+    is_admin = "admin" in actor["roles"]
+    if latest_co["sender_role"] == "buyer" and actor["id"] != q["seller_id"] and not is_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the quoting seller can respond to this counteroffer.")
+    if latest_co["sender_role"] == "seller" and actor["id"] != req["buyer_id"] and not is_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the request buyer can respond to this counteroffer.")
+
+    now = utc_now_iso()
+    conn.execute("UPDATE counter_offers SET status = ? WHERE id = ?", (action, latest_co["id"]))
+    if action == "accepted":
+        conn.execute(
+            "UPDATE seller_quotations SET unit_price = ?, status = 'submitted', updated_at = ? WHERE id = ?",
+            (latest_co["proposed_price"], now, quotation_id),
+        )
+    else:
+        conn.execute(
+            "UPDATE seller_quotations SET status = 'submitted', updated_at = ? WHERE id = ?",
+            (now, quotation_id),
+        )
+
+    create_notification(
+        conn,
+        latest_co["sender_id"],
+        f"Counteroffer {action.title()} on Quote #{quotation_id}",
+        f"{actor['full_name']} {action} your proposed price of INR {latest_co['proposed_price']:,.0f}/unit.",
+        "/reverse-auction",
+    )
+    record_audit(conn, actor["id"], actor["roles"][0], f"counter_offer_{action}", "seller_quotation", quotation_id, {"price": latest_co["proposed_price"]})
+    updated = conn.execute("SELECT * FROM part_requests WHERE id = ?", (req["id"],)).fetchone()
+    return _enrich_part_request(conn, updated)
+
+
+def cancel_part_request(conn: sqlite3.Connection, part_request_id: int, buyer: dict) -> dict[str, Any]:
+    req = conn.execute("SELECT * FROM part_requests WHERE id = ?", (part_request_id,)).fetchone()
+    if not req:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Part request not found.")
+    if req["buyer_id"] != buyer["id"] and "admin" not in buyer["roles"]:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the request buyer can cancel it.")
+    if req["status"] in ("accepted", "cancelled"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Cannot cancel a request in status '{req['status']}'.")
+
+    now = utc_now_iso()
+    conn.execute("UPDATE part_requests SET status = 'cancelled', updated_at = ? WHERE id = ?", (now, part_request_id))
+    conn.execute(
+        "UPDATE seller_quotations SET status = 'rejected', updated_at = ? WHERE part_request_id = ? AND status IN ('submitted', 'countered')",
+        (now, part_request_id),
+    )
+    record_status_change(conn, "part_request", part_request_id, req["status"], "cancelled", buyer["id"], "Cancelled by buyer")
+    record_audit(conn, buyer["id"], buyer["roles"][0], "part_request_cancelled", "part_request", part_request_id)
+    updated = conn.execute("SELECT * FROM part_requests WHERE id = ?", (part_request_id,)).fetchone()
+    return _enrich_part_request(conn, updated)
+
+
+def withdraw_quotation(conn: sqlite3.Connection, quotation_id: int, seller: dict) -> dict[str, Any]:
+    q = conn.execute("SELECT * FROM seller_quotations WHERE id = ?", (quotation_id,)).fetchone()
+    if not q:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quotation not found.")
+    if q["seller_id"] != seller["id"] and "admin" not in seller["roles"]:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the quoting seller can withdraw this quotation.")
+    if q["status"] in ("accepted", "rejected", "withdrawn"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Quotation is already '{q['status']}'.")
+
+    now = utc_now_iso()
+    conn.execute("UPDATE seller_quotations SET status = 'withdrawn', updated_at = ? WHERE id = ?", (now, quotation_id))
+    remaining = conn.execute(
+        "SELECT COUNT(*) AS cnt FROM seller_quotations WHERE part_request_id = ? AND status IN ('submitted', 'countered')",
+        (q["part_request_id"],),
+    ).fetchone()["cnt"]
+    req = conn.execute("SELECT * FROM part_requests WHERE id = ?", (q["part_request_id"],)).fetchone()
+    if remaining == 0 and req["status"] == "quoted":
+        conn.execute("UPDATE part_requests SET status = 'open', updated_at = ? WHERE id = ?", (now, req["id"]))
+        record_status_change(conn, "part_request", req["id"], "quoted", "open", seller["id"], "Only active quote withdrawn")
+
+    create_notification(
+        conn,
+        req["buyer_id"],
+        f"Quotation #{quotation_id} Withdrawn",
+        f"{seller['full_name']} withdrew their quotation for {req['part_name']}.",
+        "/reverse-auction",
+    )
+    record_audit(conn, seller["id"], seller["roles"][0], "quotation_withdrawn", "seller_quotation", quotation_id)
+    updated = conn.execute("SELECT * FROM part_requests WHERE id = ?", (req["id"],)).fetchone()
     return _enrich_part_request(conn, updated)

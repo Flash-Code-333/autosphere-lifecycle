@@ -111,7 +111,7 @@ def update_user_roles(
             conn.execute(
                 """
                 INSERT INTO inspector_profiles(user_id, employee_code, specializations_json, service_areas_json, availability_status, city, updated_at)
-                VALUES (?, ?, '["car_ppi","bike_ppi"]', '[]', 'available', ?, ?)
+                VALUES (?, ?, '["bike_ppi","obd_diagnostics"]', '[]', 'available', ?, ?)
                 ON CONFLICT (user_id) DO NOTHING
                 """,
                 (user_id, payload.employee_code or f"INSP-{user_id:03d}", target["city"], now),
@@ -282,7 +282,7 @@ def get_admin_settings(
 ):
     conn = get_connection(settings.database_path)
     try:
-        rows = conn.execute("SELECT * FROM platform_settings ORDER BY key").fetchall()
+        rows = conn.execute("SELECT * FROM platform_settings WHERE key != 'inspection_fee_car' ORDER BY key").fetchall()
         return {"settings": [dict(r) for r in rows]}
     finally:
         conn.close()
@@ -296,7 +296,6 @@ def update_admin_settings(
 ):
     now = utc_now_iso()
     updates = {
-        "inspection_fee_car": payload.inspection_fee_car,
         "inspection_fee_bike": payload.inspection_fee_bike,
         "parts_commission_rate": payload.parts_commission_rate,
         "inspection_commission_rate": payload.inspection_commission_rate,
@@ -310,7 +309,7 @@ def update_admin_settings(
                     (str(v), admin_user["id"], now, k),
                 )
         record_audit(conn, admin_user["id"], "admin", "platform_settings_updated", "platform_settings", None, {k: v for k, v in updates.items() if v is not None})
-        rows = conn.execute("SELECT * FROM platform_settings ORDER BY key").fetchall()
+        rows = conn.execute("SELECT * FROM platform_settings WHERE key != 'inspection_fee_car' ORDER BY key").fetchall()
     return {"settings": [dict(r) for r in rows]}
 
 

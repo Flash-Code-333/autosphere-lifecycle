@@ -8,8 +8,7 @@ export const state = {
   verifications: [],
   unreadNotifications: 0,
   publicSettings: {
-    platform_title: "AutoSphere Lifecycle Prototype",
-    inspection_fee_car: 1499,
+    platform_title: "AutoSphere Moto",
     inspection_fee_bike: 699,
     parts_commission_rate: 0.05,
     inspection_commission_rate: 0.15,

@@ -76,6 +76,30 @@ def order_part(
     return {"order": order}
 
 
+@router.get("/alerts")
+def list_part_alerts(
+    user: dict = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+):
+    conn = get_connection(settings.database_path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT paa.id, paa.part_id, paa.garage_vehicle_id, paa.created_at,
+                   p.name AS part_name, p.brand, p.oem_number, p.system_zone,
+                   (SELECT COUNT(*) FROM part_listings pl WHERE pl.part_id = p.id AND pl.status = 'active' AND pl.stock_qty > 0) AS active_listings_count
+            FROM part_availability_alerts paa
+            JOIN parts p ON p.id = paa.part_id
+            WHERE paa.user_id = ? AND paa.active = 1
+            ORDER BY paa.created_at DESC
+            """,
+            (user["id"],),
+        ).fetchall()
+        return {"alerts": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
 @router.post("/{part_id}/alerts", status_code=status.HTTP_201_CREATED)
 def toggle_part_alert(
     part_id: int,
@@ -100,6 +124,20 @@ def toggle_part_alert(
             (user["id"], part_id, garage_vehicle_id, utc_now_iso()),
         )
     return {"alert_active": True, "part_id": part_id}
+
+
+@router.delete("/{part_id}/alerts")
+def remove_part_alert(
+    part_id: int,
+    user: dict = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+):
+    with db_transaction(settings.database_path) as conn:
+        conn.execute(
+            "UPDATE part_availability_alerts SET active = 0 WHERE user_id = ? AND part_id = ?",
+            (user["id"], part_id),
+        )
+    return {"alert_active": False, "part_id": part_id}
 
 
 @router.post("/identify-image")

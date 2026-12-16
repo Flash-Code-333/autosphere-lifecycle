@@ -1,5 +1,6 @@
 import { apiRequest, hasRole, state, uploadFile } from "../api.js";
 import {
+  authReturnHref,
   esc,
   formatDate,
   formatINR,
@@ -8,6 +9,7 @@ import {
   renderEmptyState,
   renderStatusBadge,
   showToast,
+  withSubmitLock,
 } from "../components.js";
 
 export async function renderInspections(container) {
@@ -15,7 +17,7 @@ export async function renderInspections(container) {
     container.innerHTML = renderEmptyState(
       "Sign in to manage Pre-Purchase Inspections (PPI/PDI)",
       "Customers, inspectors, garage partners, and admins can track inspection bookings, 12-section checklists, evidence, and PDF reports.",
-      `<a href="/account" data-link class="btn btn-primary">Sign In</a>`
+      `<a href="${esc(authReturnHref())}" data-link class="btn btn-primary">Sign In</a>`
     );
     return;
   }
@@ -44,7 +46,7 @@ export async function renderInspections(container) {
       A visual inspection is not a full mechanical diagnosis and cannot guarantee hidden defects do not exist.
     </div>
 
-    <div class="grid grid-2" style="grid-template-columns:minmax(260px, 0.9fr) 1.5fr;align-items:start;">
+    <div class="inspections-layout">
       <div class="card">
         <h2 class="h3">Inspection Bookings</h2>
         <div id="insp-list" class="stack"><div class="spinner"></div></div>
@@ -343,63 +345,69 @@ export async function renderInspections(container) {
       if (canInspect) {
         detailEl.querySelector("#checklist-form").addEventListener("submit", async (e) => {
           e.preventDefault();
-          const items = [];
-          detailEl.querySelectorAll("tbody tr[data-key]").forEach((tr) => {
-            items.push({
-              item_key: tr.dataset.key,
-              state: tr.querySelector(".ck-state").value,
-              condition_rating: tr.querySelector(".ck-cond").value,
-              severity: tr.querySelector(".ck-sev").value,
-              repair_est_low: Number(tr.querySelector(".ck-low").value || 0),
-              repair_est_high: Number(tr.querySelector(".ck-high").value || 0),
-              defect_description: tr.querySelector(".ck-defect").value || null,
+          await withSubmitLock(e.target, async () => {
+            const items = [];
+            detailEl.querySelectorAll("tbody tr[data-key]").forEach((tr) => {
+              items.push({
+                item_key: tr.dataset.key,
+                state: tr.querySelector(".ck-state").value,
+                condition_rating: tr.querySelector(".ck-cond").value,
+                severity: tr.querySelector(".ck-sev").value,
+                repair_est_low: Number(tr.querySelector(".ck-low").value || 0),
+                repair_est_high: Number(tr.querySelector(".ck-high").value || 0),
+                defect_description: tr.querySelector(".ck-defect").value || null,
+              });
             });
+            try {
+              await apiRequest(`/api/inspections/bookings/${b.id}/checklist`, { method: "PUT", body: { items } });
+              showToast("Checklist saved! (Untested items remain strictly marked not passed.)", "success");
+              await loadDetail(b.id);
+              loadList(true);
+            } catch (err) {
+              showToast(err.message, "error");
+            }
           });
-          try {
-            await apiRequest(`/api/inspections/bookings/${b.id}/checklist`, { method: "PUT", body: { items } });
-            showToast("Checklist saved! (Untested items remain strictly marked not passed.)", "success");
-            await loadDetail(b.id);
-            loadList(true);
-          } catch (err) {
-            showToast(err.message, "error");
-          }
         });
 
         detailEl.querySelector("#evidence-form").addEventListener("submit", async (e) => {
           e.preventDefault();
-          const f = detailEl.querySelector("#ev-file").files[0];
-          const cap = detailEl.querySelector("#ev-caption").value;
-          try {
-            const up = await uploadFile(f, "inspection_evidence", "inspection_booking", b.id);
-            await apiRequest(`/api/inspections/bookings/${b.id}/evidence`, {
-              method: "POST",
-              body: { file_id: up.file.id, caption: cap },
-            });
-            showToast("Evidence photo uploaded!", "success");
-            await loadDetail(b.id);
-          } catch (err) {
-            showToast(err.message, "error");
-          }
+          await withSubmitLock(e.target, async () => {
+            const f = detailEl.querySelector("#ev-file").files[0];
+            const cap = detailEl.querySelector("#ev-caption").value;
+            try {
+              const up = await uploadFile(f, "inspection_evidence", "inspection_booking", b.id);
+              await apiRequest(`/api/inspections/bookings/${b.id}/evidence`, {
+                method: "POST",
+                body: { file_id: up.file.id, caption: cap },
+              });
+              showToast("Evidence photo uploaded!", "success");
+              await loadDetail(b.id);
+            } catch (err) {
+              showToast(err.message, "error");
+            }
+          });
         });
 
         detailEl.querySelector("#submit-report-form").addEventListener("submit", async (e) => {
           e.preventDefault();
-          const fd = new FormData(e.target);
-          try {
-            await apiRequest(`/api/inspections/bookings/${b.id}/report`, {
-              method: "POST",
-              body: {
-                recommendation: fd.get("recommendation"),
-                recommendation_reasons: fd.get("recommendation_reasons"),
-                repair_assumptions: fd.get("repair_assumptions"),
-              },
-            });
-            showToast("Report submitted for admin approval!", "success");
-            await loadDetail(b.id);
-            loadList(true);
-          } catch (err) {
-            showToast(err.message, "error");
-          }
+          await withSubmitLock(e.target, async () => {
+            const fd = new FormData(e.target);
+            try {
+              await apiRequest(`/api/inspections/bookings/${b.id}/report`, {
+                method: "POST",
+                body: {
+                  recommendation: fd.get("recommendation"),
+                  recommendation_reasons: fd.get("recommendation_reasons"),
+                  repair_assumptions: fd.get("repair_assumptions"),
+                },
+              });
+              showToast("Report submitted for admin approval!", "success");
+              await loadDetail(b.id);
+              loadList(true);
+            } catch (err) {
+              showToast(err.message, "error");
+            }
+          });
         });
       }
     } catch (err) {

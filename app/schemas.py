@@ -78,7 +78,7 @@ class VerificationSubmitRequest(TrimmedModel):
 
 
 class VehicleListingCreateRequest(TrimmedModel):
-    category: Literal["car", "bike"]
+    category: Literal["bike"] = "bike"
     make: str = Field(..., min_length=2, max_length=60)
     model: str = Field(..., min_length=1, max_length=80)
     variant: Optional[str] = Field(default=None, max_length=80)
@@ -106,7 +106,7 @@ class ListingModerationRequest(TrimmedModel):
 
 
 class VehicleWantRequest(TrimmedModel):
-    category: Literal["car", "bike"]
+    category: Literal["bike"] = "bike"
     make: str = Field(..., min_length=2, max_length=60)
     model: str = Field(..., min_length=1, max_length=80)
     variant: Optional[str] = Field(default=None, max_length=80)
@@ -189,7 +189,7 @@ class InspectionReportReviewRequest(TrimmedModel):
 
 class GarageVehicleCreateRequest(TrimmedModel):
     listing_id: Optional[int] = None
-    category: Literal["car", "bike"] = "car"
+    category: Literal["bike"] = "bike"
     make: str = Field(default="", max_length=60)
     model: str = Field(default="", max_length=80)
     variant: Optional[str] = Field(default=None, max_length=80)
@@ -205,6 +205,18 @@ class GarageVehicleCreateRequest(TrimmedModel):
     nickname: Optional[str] = Field(default=None, max_length=80)
     purchase_date: Optional[str] = Field(default=None, max_length=30)
     purchase_price: Optional[float] = Field(default=None, ge=0, le=100_000_000)
+    notes: Optional[str] = Field(default=None, max_length=1000)
+
+
+class GarageVehicleUpdateRequest(TrimmedModel):
+    nickname: Optional[str] = Field(default=None, max_length=80)
+    current_odometer: Optional[int] = Field(default=None, ge=0, le=1_500_000)
+    purchase_date: Optional[str] = Field(default=None, max_length=30)
+    purchase_price: Optional[float] = Field(default=None, ge=0, le=100_000_000)
+    color: Optional[str] = Field(default=None, max_length=40)
+    reg_prefix_masked: Optional[str] = Field(default=None, max_length=20)
+    city: Optional[str] = Field(default=None, max_length=80)
+    state: Optional[str] = Field(default=None, max_length=80)
     notes: Optional[str] = Field(default=None, max_length=1000)
 
 
@@ -276,7 +288,7 @@ class PartListingCreateRequest(TrimmedModel):
     brand: Optional[str] = Field(default=None, max_length=60)
     is_safety_critical: bool = False
     description: Optional[str] = Field(default=None, max_length=800)
-    vehicle_category: Literal["car", "bike"] = "car"
+    vehicle_category: Literal["bike"] = "bike"
     fitment_make: Optional[str] = Field(default=None, max_length=60)
     fitment_model: Optional[str] = Field(default=None, max_length=80)
     fitment_variant: Optional[str] = Field(default=None, max_length=80)
@@ -306,7 +318,7 @@ class PartOrderCreateRequest(TrimmedModel):
 
 class PartRequestCreateRequest(TrimmedModel):
     garage_vehicle_id: Optional[int] = None
-    vehicle_category: Literal["car", "bike"]
+    vehicle_category: Literal["bike"] = "bike"
     make: str = Field(..., min_length=2, max_length=60)
     model: str = Field(..., min_length=1, max_length=80)
     variant: Optional[str] = Field(default=None, max_length=80)
@@ -336,6 +348,10 @@ class QuotationCreateRequest(TrimmedModel):
 class CounterOfferCreateRequest(TrimmedModel):
     proposed_price: float = Field(..., gt=0, le=5_000_000)
     message: Optional[str] = Field(default=None, max_length=500)
+
+
+class CounterOfferRespondRequest(TrimmedModel):
+    action: Literal["accepted", "rejected"]
 
 
 class AcceptQuotationRequest(TrimmedModel):
@@ -383,7 +399,6 @@ class AdminVerificationDecisionRequest(TrimmedModel):
 
 
 class AdminSettingsUpdateRequest(TrimmedModel):
-    inspection_fee_car: Optional[float] = Field(default=None, gt=0, le=100_000)
     inspection_fee_bike: Optional[float] = Field(default=None, gt=0, le=50_000)
     parts_commission_rate: Optional[float] = Field(default=None, ge=0, le=0.5)
     inspection_commission_rate: Optional[float] = Field(default=None, ge=0, le=0.5)

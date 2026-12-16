@@ -127,6 +127,177 @@ def _enrich_listing(conn: sqlite3.Connection, row: sqlite3.Row, include_private_
     return result
 
 
+def _enrich_listings_batch(
+    conn: sqlite3.Connection,
+    rows: list[sqlite3.Row],
+    include_private_docs: bool = False,
+) -> list[dict[str, Any]]:
+    if not rows:
+        return []
+    if len(rows) == 1:
+        return [_enrich_listing(conn, rows[0], include_private_docs=include_private_docs)]
+
+    listing_ids = [r["id"] for r in rows]
+    vehicle_ids = list({r["vehicle_id"] for r in rows})
+    seller_ids = list({r["seller_id"] for r in rows})
+
+    l_ph = ",".join("?" for _ in listing_ids)
+    v_ph = ",".join("?" for _ in vehicle_ids)
+    s_ph = ",".join("?" for _ in seller_ids)
+
+    vehicles_map = {
+        v["id"]: dict(v)
+        for v in conn.execute(f"SELECT * FROM vehicles WHERE id IN ({v_ph})", vehicle_ids).fetchall()
+    }
+
+    media_by_listing: dict[int, list[sqlite3.Row]] = {lid: [] for lid in listing_ids}
+    for m in conn.execute(
+        f"""
+        SELECT lm.listing_id, lm.id, lm.file_id, lm.media_role, lm.is_primary, lm.is_private_doc, uf.original_name, uf.mime_type
+        FROM listing_media lm
+        JOIN uploaded_files uf ON uf.id = lm.file_id
+        WHERE lm.listing_id IN ({l_ph})
+        ORDER BY lm.is_primary DESC, lm.sort_order ASC, lm.id ASC
+        """,
+        listing_ids,
+    ).fetchall():
+        media_by_listing[m["listing_id"]].append(m)
+
+    users_map = {
+        u["id"]: u
+        for u in conn.execute(
+            f"SELECT id, full_name, city, state, is_demo FROM users WHERE id IN ({s_ph})", seller_ids
+        ).fetchall()
+    }
+    sp_map = {
+        sp["user_id"]: sp
+        for sp in conn.execute(f"SELECT * FROM seller_profiles WHERE user_id IN ({s_ph})", seller_ids).fetchall()
+    }
+    dp_map = {
+        dp["user_id"]: dp
+        for dp in conn.execute(
+            f"SELECT user_id, business_name, city, state FROM dealer_profiles WHERE user_id IN ({s_ph})", seller_ids
+        ).fetchall()
+    }
+    badges_map: dict[int, list[str]] = {sid: [] for sid in seller_ids}
+    for b in conn.execute(
+        f"""
+        SELECT DISTINCT user_id, badge_type
+        FROM verification_records
+        WHERE user_id IN ({s_ph}) AND status = 'approved'
+        ORDER BY badge_type
+        """,
+        seller_ids,
+    ).fetchall():
+        badges_map[b["user_id"]].append(b["badge_type"])
+
+    rev_map = {
+        rv["target_user_id"]: rv
+        for rv in conn.execute(
+            f"SELECT target_user_id, COUNT(*) AS cnt, COALESCE(AVG(rating), 0) AS avg_r FROM reviews WHERE target_user_id IN ({s_ph}) GROUP BY target_user_id",
+            seller_ids,
+        ).fetchall()
+    }
+    orders_map = {
+        od["seller_id"]: od["cnt"]
+        for od in conn.execute(
+            f"SELECT seller_id, COUNT(*) AS cnt FROM orders WHERE seller_id IN ({s_ph}) AND order_status IN ('confirmed_simulated', 'completed_simulated') GROUP BY seller_id",
+            seller_ids,
+        ).fetchall()
+    }
+
+    ppi_map: dict[int, dict[str, Any]] = {}
+    for ppi in conn.execute(
+        f"""
+        SELECT ib.listing_id, ib.id AS booking_id, ir.recommendation, ir.report_date, ir.version
+        FROM inspection_bookings ib
+        JOIN inspection_reports ir ON ir.booking_id = ib.id
+        WHERE ib.listing_id IN ({l_ph}) AND ir.review_status = 'approved'
+        ORDER BY ir.version DESC
+        """,
+        listing_ids,
+    ).fetchall():
+        if ppi["listing_id"] not in ppi_map:
+            ppi_map[ppi["listing_id"]] = {
+                "booking_id": ppi["booking_id"],
+                "recommendation": ppi["recommendation"],
+                "report_date": ppi["report_date"],
+                "version": ppi["version"],
+            }
+
+    results: list[dict[str, Any]] = []
+    for row in rows:
+        data = dict(row)
+        vehicle = vehicles_map[data["vehicle_id"]]
+        gallery = []
+        private_docs = []
+        for m in media_by_listing.get(data["id"], []):
+            item = {
+                "id": m["id"],
+                "file_id": m["file_id"],
+                "media_role": m["media_role"],
+                "is_primary": bool(m["is_primary"]),
+                "original_name": m["original_name"],
+                "url": f"/api/files/{m['file_id']}",
+            }
+            if m["is_private_doc"]:
+                if include_private_docs:
+                    private_docs.append(item)
+            else:
+                gallery.append(item)
+
+        sid = data["seller_id"]
+        stype = data["seller_type"]
+        user = users_map.get(sid)
+        sp = sp_map.get(sid)
+        dp = dp_map.get(sid)
+        badges = badges_map.get(sid, [])
+        rev = rev_map.get(sid)
+        rev_cnt = int(rev["cnt"]) if rev else 0
+        avg_r = round(float(rev["avg_r"]), 2) if rev_cnt else (float(sp["rating_avg"]) if sp else 0.0)
+
+        seller_trust = {
+            "seller_id": sid,
+            "display_name": dp["business_name"] if (stype == "dealer" and dp) else (user["full_name"] if user else "Seller"),
+            "seller_type": stype,
+            "city": (dp["city"] if dp else None) or (user["city"] if user else None),
+            "state": (dp["state"] if dp else None) or (user["state"] if user else None),
+            "verified_badges": badges,
+            "reputation": {
+                "rating_avg": avg_r,
+                "review_count": rev_cnt,
+                "completed_orders": int(orders_map.get(sid, 0)),
+            },
+            "is_demo": bool(user["is_demo"]) if user else False,
+        }
+        completeness = compute_listing_completeness(vehicle, data, len(gallery), badges)
+        result = {
+            "id": data["id"],
+            "vehicle_id": data["vehicle_id"],
+            "seller_id": sid,
+            "seller_type": stype,
+            "asking_price": data["asking_price"],
+            "negotiable": bool(data["negotiable"]),
+            "description": data["description"],
+            "document_review_state": data["document_review_state"],
+            "listing_state": data["listing_state"],
+            "featured": bool(data["featured"]),
+            "is_demo": bool(data["is_demo"]),
+            "review_notes": data["review_notes"] if include_private_docs else None,
+            "created_at": data["created_at"],
+            "updated_at": data["updated_at"],
+            "vehicle": vehicle,
+            "gallery": gallery,
+            "seller": seller_trust,
+            "completeness": completeness,
+            "approved_inspection": ppi_map.get(data["id"]),
+        }
+        if include_private_docs:
+            result["private_docs"] = private_docs
+        results.append(result)
+    return results
+
+
 def search_listings(
     conn: sqlite3.Connection,
     filters: dict[str, Any],
@@ -225,7 +396,7 @@ def search_listings(
         [*params, page_size, offset],
     ).fetchall()
 
-    items = [_enrich_listing(conn, r, include_private_docs=include_all_states or seller_id_only is not None) for r in rows]
+    items = _enrich_listings_batch(conn, rows, include_private_docs=include_all_states or seller_id_only is not None)
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 

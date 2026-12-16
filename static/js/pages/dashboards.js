@@ -9,6 +9,7 @@ import {
   renderPermissionDenied,
   renderStatusBadge,
   showToast,
+  withSubmitLock,
 } from "../components.js";
 
 export async function renderSellerDashboard(container) {
@@ -104,41 +105,43 @@ export async function renderSellerDashboard(container) {
     `, (m) => {
       m.querySelector("#create-listing-form").addEventListener("submit", async (e) => {
         e.preventDefault();
-        const fd = new FormData(e.target);
-        try {
-          const galleryIds = [];
-          const privIds = [];
-          const gFile = m.querySelector("#lst-photo").files[0];
-          const pFile = m.querySelector("#lst-priv").files[0];
-          if (gFile) galleryIds.push((await uploadFile(gFile, "public_listing", "listing")).file.id);
-          if (pFile) privIds.push((await uploadFile(pFile, "private_doc", "listing")).file.id);
+        await withSubmitLock(e.target, async () => {
+          const fd = new FormData(e.target);
+          try {
+            const galleryIds = [];
+            const privIds = [];
+            const gFile = m.querySelector("#lst-photo").files[0];
+            const pFile = m.querySelector("#lst-priv").files[0];
+            if (gFile) galleryIds.push((await uploadFile(gFile, "public_listing", "listing")).file.id);
+            if (pFile) privIds.push((await uploadFile(pFile, "private_doc", "listing")).file.id);
 
-          const res = await apiRequest("/api/listings", {
-            method: "POST",
-            body: {
-              category: fd.get("category"),
-              year: Number(fd.get("year")),
-              make: fd.get("make"),
-              model: fd.get("model"),
-              variant: fd.get("variant") || null,
-              odometer_km: Number(fd.get("odometer_km")),
-              fuel_type: fd.get("fuel_type"),
-              transmission: fd.get("transmission"),
-              asking_price: Number(fd.get("asking_price")),
-              city: fd.get("city"),
-              state: fd.get("state"),
-              reg_prefix_masked: fd.get("reg_prefix_masked") || null,
-              description: fd.get("description"),
-              gallery_file_ids: galleryIds,
-              private_doc_file_ids: privIds,
-            },
-          });
-          closeModal();
-          showToast(`Listing #${res.listing.id} submitted (${res.listing.listing_state})!`, "success");
-          load();
-        } catch (err) {
-          showToast(err.message, "error");
-        }
+            const res = await apiRequest("/api/listings", {
+              method: "POST",
+              body: {
+                category: fd.get("category"),
+                year: Number(fd.get("year")),
+                make: fd.get("make"),
+                model: fd.get("model"),
+                variant: fd.get("variant") || null,
+                odometer_km: Number(fd.get("odometer_km")),
+                fuel_type: fd.get("fuel_type"),
+                transmission: fd.get("transmission"),
+                asking_price: Number(fd.get("asking_price")),
+                city: fd.get("city"),
+                state: fd.get("state"),
+                reg_prefix_masked: fd.get("reg_prefix_masked") || null,
+                description: fd.get("description"),
+                gallery_file_ids: galleryIds,
+                private_doc_file_ids: privIds,
+              },
+            });
+            closeModal();
+            showToast(`Listing #${res.listing.id} submitted (${res.listing.listing_state})!`, "success");
+            load();
+          } catch (err) {
+            showToast(err.message, "error");
+          }
+        });
       });
     });
   });
@@ -189,36 +192,38 @@ export async function renderPartsSellerDashboard(container) {
 
   document.getElementById("add-part-listing-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const fd = new FormData(e.target);
-    try {
-      await apiRequest("/api/parts/listings", {
-        method: "POST",
-        body: {
-          name: fd.get("name"),
-          category: fd.get("category"),
-          system_zone: fd.get("system_zone"),
-          brand: fd.get("brand"),
-          oem_number: fd.get("oem_number") || null,
-          condition: fd.get("condition"),
-          vehicle_category: fd.get("vehicle_category"),
-          fitment_make: fd.get("fitment_make"),
-          fitment_model: fd.get("fitment_model"),
-          fitment_confidence: fd.get("fitment_confidence"),
-          year_from: Number(fd.get("year_from")),
-          year_to: Number(fd.get("year_to")),
-          price: Number(fd.get("price")),
-          stock_qty: Number(fd.get("stock_qty")),
-          warranty_terms: fd.get("warranty_terms"),
-          return_terms: fd.get("return_terms"),
-          location: fd.get("location"),
-          is_safety_critical: fd.get("is_safety_critical") === "on",
-        },
-      });
-      showToast("Part listing published!", "success");
-      e.target.reset();
-    } catch (err) {
-      showToast(err.message, "error");
-    }
+    await withSubmitLock(e.target, async () => {
+      const fd = new FormData(e.target);
+      try {
+        await apiRequest("/api/parts/listings", {
+          method: "POST",
+          body: {
+            name: fd.get("name"),
+            category: fd.get("category"),
+            system_zone: fd.get("system_zone"),
+            brand: fd.get("brand"),
+            oem_number: fd.get("oem_number") || null,
+            condition: fd.get("condition"),
+            vehicle_category: fd.get("vehicle_category"),
+            fitment_make: fd.get("fitment_make"),
+            fitment_model: fd.get("fitment_model"),
+            fitment_confidence: fd.get("fitment_confidence"),
+            year_from: Number(fd.get("year_from")),
+            year_to: Number(fd.get("year_to")),
+            price: Number(fd.get("price")),
+            stock_qty: Number(fd.get("stock_qty")),
+            warranty_terms: fd.get("warranty_terms"),
+            return_terms: fd.get("return_terms"),
+            location: fd.get("location"),
+            is_safety_critical: fd.get("is_safety_critical") === "on",
+          },
+        });
+        showToast("Part listing published!", "success");
+        e.target.reset();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
   });
 }
 
@@ -279,23 +284,25 @@ export async function renderInspectorDashboard(container) {
   if (pvForm) {
     pvForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const fd = new FormData(e.target);
-      try {
-        await apiRequest(`/api/garage/vehicles/${fd.get("garage_vehicle_id")}/services/provider-verified`, {
-          method: "POST",
-          body: {
-            service_date: fd.get("service_date"),
-            odometer_km: Number(fd.get("odometer_km")),
-            workshop_name: fd.get("workshop_name"),
-            work_performed: fd.get("work_performed"),
-            total_cost: Number(fd.get("total_cost")),
-          },
-        });
-        showToast("Provider-verified service record saved!", "success");
-        e.target.reset();
-      } catch (err) {
-        showToast(err.message, "error");
-      }
+      await withSubmitLock(pvForm, async () => {
+        const fd = new FormData(e.target);
+        try {
+          await apiRequest(`/api/garage/vehicles/${fd.get("garage_vehicle_id")}/services/provider-verified`, {
+            method: "POST",
+            body: {
+              service_date: fd.get("service_date"),
+              odometer_km: Number(fd.get("odometer_km")),
+              workshop_name: fd.get("workshop_name"),
+              work_performed: fd.get("work_performed"),
+              total_cost: Number(fd.get("total_cost")),
+            },
+          });
+          showToast("Provider-verified service record saved!", "success");
+          e.target.reset();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
     });
   }
 }
@@ -416,8 +423,11 @@ export async function renderAdminDashboard(container) {
                     <td>${renderStatusBadge(b.status)}</td>
                     <td>
                       <div class="flex-row">
-                        <select class="wf-select" data-bid="${b.id}">
-                          ${workforceOpts.map((w) => `<option value="${w.id}:${w.type}">${esc(w.label)}</option>`).join("")}
+                        <select class="wf-select" data-bid="${b.id}" aria-label="Select assignee for booking #${b.id}">
+                          ${workforceOpts.map((w) => {
+                            const isAssigned = Number(b.assignee_user_id) === Number(w.id) && b.assignee_type === w.type;
+                            return `<option value="${w.id}:${w.type}" ${isAssigned ? "selected" : ""}>${esc(w.label)}</option>`;
+                          }).join("")}
                         </select>
                         <button type="button" class="btn btn-secondary btn-sm adm-assign-btn" data-bid="${b.id}">Assign</button>
                       </div>
@@ -436,22 +446,24 @@ export async function renderAdminDashboard(container) {
           </div>`;
         body.querySelectorAll(".adm-assign-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
-            const selEl = body.querySelector(`.wf-select[data-bid="${btn.dataset.bid}"]`);
-            if (!selEl || !selEl.value) {
-              showToast("No inspector or garage partner available to assign.", "error");
-              return;
-            }
-            const [uid, utype] = selEl.value.split(":");
-            try {
-              await apiRequest(`/api/inspections/bookings/${btn.dataset.bid}/assign`, {
-                method: "POST",
-                body: { assignee_user_id: Number(uid), assignee_type: utype },
-              });
-              showToast(`Booking #${btn.dataset.bid} assigned!`, "success");
-              renderTab();
-            } catch (err) {
-              showToast(err.message, "error");
-            }
+            await withSubmitLock(btn, async () => {
+              const selEl = body.querySelector(`.wf-select[data-bid="${btn.dataset.bid}"]`);
+              if (!selEl || !selEl.value) {
+                showToast("No inspector or garage partner available to assign.", "error");
+                return;
+              }
+              const [uid, utype] = selEl.value.split(":");
+              try {
+                await apiRequest(`/api/inspections/bookings/${btn.dataset.bid}/assign`, {
+                  method: "POST",
+                  body: { assignee_user_id: Number(uid), assignee_type: utype },
+                });
+                showToast(`Booking #${btn.dataset.bid} assigned!`, "success");
+                renderTab();
+              } catch (err) {
+                showToast(err.message, "error");
+              }
+            });
           });
         });
         body.querySelectorAll(".adm-rev-btn").forEach((btn) => {
@@ -548,19 +560,21 @@ export async function renderAdminDashboard(container) {
             `, (m) => {
               m.querySelector("#adm-role-form").addEventListener("submit", async (e) => {
                 e.preventDefault();
-                const checked = Array.from(m.querySelectorAll('input[name="roles"]:checked')).map((el) => el.value);
-                const isActive = m.querySelector('input[name="is_active"]').checked;
-                try {
-                  await apiRequest(`/api/admin/users/${btn.dataset.uid}/roles`, {
-                    method: "PATCH",
-                    body: { roles: checked, is_active: isActive },
-                  });
-                  closeModal();
-                  showToast("User roles updated!", "success");
-                  renderTab();
-                } catch (err) {
-                  showToast(err.message, "error");
-                }
+                await withSubmitLock(e.target, async () => {
+                  const checked = Array.from(m.querySelectorAll('input[name="roles"]:checked')).map((el) => el.value);
+                  const isActive = m.querySelector('input[name="is_active"]').checked;
+                  try {
+                    await apiRequest(`/api/admin/users/${btn.dataset.uid}/roles`, {
+                      method: "PATCH",
+                      body: { roles: checked, is_active: isActive },
+                    });
+                    closeModal();
+                    showToast("User roles updated!", "success");
+                    renderTab();
+                  } catch (err) {
+                    showToast(err.message, "error");
+                  }
+                });
               });
             });
           });
@@ -638,22 +652,24 @@ export async function renderAdminDashboard(container) {
           </div>`;
         body.querySelector("#adm-settings-form").addEventListener("submit", async (e) => {
           e.preventDefault();
-          const fd = new FormData(e.target);
-          try {
-            await apiRequest("/api/admin/settings", {
-              method: "PUT",
-              body: {
-                platform_title: fd.get("platform_title"),
-                inspection_fee_bike: Number(fd.get("inspection_fee_bike")),
-                parts_commission_rate: Number(fd.get("parts_commission_rate")),
-                inspection_commission_rate: Number(fd.get("inspection_commission_rate")),
-              },
-            });
-            await refreshSession();
-            showToast("Platform settings updated!", "success");
-          } catch (err) {
-            showToast(err.message, "error");
-          }
+          await withSubmitLock(e.target, async () => {
+            const fd = new FormData(e.target);
+            try {
+              await apiRequest("/api/admin/settings", {
+                method: "PUT",
+                body: {
+                  platform_title: fd.get("platform_title"),
+                  inspection_fee_bike: Number(fd.get("inspection_fee_bike")),
+                  parts_commission_rate: Number(fd.get("parts_commission_rate")),
+                  inspection_commission_rate: Number(fd.get("inspection_commission_rate")),
+                },
+              });
+              await refreshSession();
+              showToast("Platform settings updated!", "success");
+            } catch (err) {
+              showToast(err.message, "error");
+            }
+          });
         });
         body.querySelectorAll(".adm-settle-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
