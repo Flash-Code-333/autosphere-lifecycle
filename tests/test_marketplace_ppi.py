@@ -16,6 +16,12 @@ class MarketplaceAndPPITests(unittest.TestCase):
     def tearDown(self) -> None:
         self.td.cleanup()
 
+    def test_listing_pagination_supports_compare_page_size(self) -> None:
+        response = ASGITestClient(self.app).get("/api/listings?category=bike&page_size=60")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["page_size"], 60)
+
     def _seed_admin(self) -> ASGITestClient:
         now = utc_now_iso()
         with db_transaction(self.settings.database_path) as conn:
