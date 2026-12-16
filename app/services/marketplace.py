@@ -371,7 +371,7 @@ def search_listings(
     order_by = sort_map.get(filters.get("sort", "newest"), "vl.featured DESC, vl.created_at DESC")
 
     page = max(1, int(filters.get("page", 1)))
-    page_size = min(50, max(1, int(filters.get("page_size", 12))))
+    page_size = min(100, max(1, int(filters.get("page_size", 12))))
     offset = (page - 1) * page_size
 
     total = conn.execute(
