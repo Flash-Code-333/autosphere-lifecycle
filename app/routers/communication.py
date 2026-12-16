@@ -96,6 +96,16 @@ def toggle_block_conversation(
 ):
     with db_transaction(settings.database_path) as conn:
         conv = _require_participant(conn, conversation_id, user)
+        if (
+            block
+            and conv["status"] == "blocked"
+            and conv["blocked_by"] not in (None, user["id"])
+            and "admin" not in user["roles"]
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the user who blocked or admin can change this block.",
+            )
         if not block and conv["blocked_by"] and conv["blocked_by"] != user["id"] and "admin" not in user["roles"]:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the user who blocked or admin can unblock.")
         new_status = "blocked" if block else "active"
