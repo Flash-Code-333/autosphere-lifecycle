@@ -108,9 +108,27 @@ def _can_access_file(conn, row, user: Optional[dict]) -> bool:
     if user_id is None:
         return False
 
-    if visibility in ("private_doc", "garage_doc"):
-        # Strictly owner or admin (already handled above)
+    if visibility == "private_doc":
         return False
+
+    if visibility == "garage_doc":
+        linked_vehicle = conn.execute(
+            """
+            SELECT 1
+            FROM (
+                SELECT garage_vehicle_id FROM service_records WHERE attachment_file_id = ?
+                UNION ALL
+                SELECT garage_vehicle_id FROM expense_records WHERE attachment_file_id = ?
+                UNION ALL
+                SELECT garage_vehicle_id FROM vehicle_documents WHERE file_id = ?
+            ) linked
+            JOIN user_garage_vehicles ugv ON ugv.id = linked.garage_vehicle_id
+            WHERE ugv.owner_id = ?
+            LIMIT 1
+            """,
+            (row["id"], row["id"], row["id"], user_id),
+        ).fetchone()
+        return linked_vehicle is not None
 
     if visibility == "inspection_evidence":
         ev = conn.execute(
