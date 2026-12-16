@@ -205,9 +205,11 @@ def get_connection(target: Union[Path, Settings]) -> Any:
 
 
 @contextmanager
-def db_transaction(target: Union[Path, Settings]) -> Iterator[Any]:
+def db_transaction(target: Union[Path, Settings], immediate: bool = False) -> Iterator[Any]:
     conn = get_connection(target)
     try:
+        if immediate and isinstance(conn, sqlite3.Connection):
+            conn.execute("BEGIN IMMEDIATE")
         yield conn
         conn.commit()
     except Exception:
