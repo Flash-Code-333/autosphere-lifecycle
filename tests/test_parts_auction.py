@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 from tests.asgi_client import ASGITestClient, make_test_env
 
@@ -13,6 +15,79 @@ class PartsAndAuctionTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.td.cleanup()
+
+    def test_accepting_linked_auction_listing_consumes_stock(self) -> None:
+        buyer = ASGITestClient(self.app)
+        buyer.post("/api/auth/register", json_body={"email": "stockbuyer@t.local", "full_name": "Stock Buyer", "password": "Password!123", "role": "customer"})
+        seller = ASGITestClient(self.app)
+        seller.post("/api/auth/register", json_body={"email": "stockseller@t.local", "full_name": "Stock Seller", "password": "Password!123", "role": "parts_seller"})
+
+        listing = seller.post(
+            "/api/parts/listings",
+            json_body={
+                "name": "Single Brake Lever", "category": "Controls", "brand": "OEM",
+                "vehicle_category": "bike", "fitment_make": "Yamaha", "fitment_model": "R15",
+                "year_from": 2020, "year_to": 2025, "condition": "new_oem", "price": 1200,
+                "stock_qty": 1, "warranty_terms": "6 months", "return_terms": "7 days",
+                "location": "Pune",
+            },
+        ).json()["part_listing"]
+        request = buyer.post(
+            "/api/reverse-auction/requests",
+            json_body={
+                "vehicle_category": "bike", "make": "Yamaha", "model": "R15", "year": 2022,
+                "part_name": "Brake Lever", "part_category": "Controls", "quantity": 1, "location": "Pune",
+            },
+        ).json()["request"]
+        quote = seller.post(
+            f"/api/reverse-auction/requests/{request['id']}/quotations",
+            json_body={
+                "part_listing_id": listing["id"], "unit_price": 1200, "condition": "new_oem",
+                "warranty_terms": "6 months",
+            },
+        ).json()["request"]["quotations"][0]
+
+        accepted = buyer.post(
+            f"/api/reverse-auction/quotations/{quote['id']}/accept",
+            json_body={"confirm_simulated_order": True},
+        )
+        self.assertEqual(accepted.status_code, 200)
+        out_of_stock = buyer.post(
+            "/api/parts/orders",
+            json_body={"part_listing_id": listing["id"], "quantity": 1, "confirm_simulated_order": True},
+        )
+        self.assertEqual(out_of_stock.status_code, 400)
+
+    def test_simultaneous_part_orders_do_not_overdraw_stock(self) -> None:
+        seller = ASGITestClient(self.app)
+        seller.post("/api/auth/register", json_body={"email": "raceseller@t.local", "full_name": "Race Seller", "password": "Password!123", "role": "parts_seller"})
+        buyers = [ASGITestClient(self.app), ASGITestClient(self.app)]
+        for i, buyer in enumerate(buyers):
+            buyer.post(
+                "/api/auth/register",
+                json_body={"email": f"racebuyer{i}@t.local", "full_name": f"Race Buyer {i}", "password": "Password!123", "role": "customer"},
+            )
+        listing = seller.post(
+            "/api/parts/listings",
+            json_body={
+                "name": "One Unit Part", "category": "Engine", "brand": "OEM",
+                "price": 800, "stock_qty": 1, "warranty_terms": "6 months",
+                "return_terms": "7 days", "location": "Pune",
+            },
+        ).json()["part_listing"]
+        start = Barrier(2)
+
+        def place_order(buyer: ASGITestClient):
+            start.wait()
+            return buyer.post(
+                "/api/parts/orders",
+                json_body={"part_listing_id": listing["id"], "quantity": 1, "confirm_simulated_order": True},
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(place_order, buyers))
+
+        self.assertEqual(sorted(response.status_code for response in responses), [201, 400])
 
     def test_journey_c_parts_compatibility_and_reverse_auction(self) -> None:
         buyer = ASGITestClient(self.app)
