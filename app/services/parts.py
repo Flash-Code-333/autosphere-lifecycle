@@ -367,6 +367,18 @@ def create_simulated_part_order(conn: sqlite3.Connection, payload: dict[str, Any
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot order your own listing.")
 
     now = utc_now_iso()
+    reserved = conn.execute(
+        """
+        UPDATE part_listings
+        SET stock_qty = stock_qty - ?, updated_at = ?
+        WHERE id = ? AND status = 'active' AND stock_qty >= ?
+        RETURNING id
+        """,
+        (qty, now, pl["id"], qty),
+    ).fetchone()
+    if not reserved:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Requested quantity exceeds available stock.")
+
     subtotal = round(float(pl["price"]) * qty, 2)
     comm_rate = get_setting_float(conn, "parts_commission_rate", 0.05)
     comm_amount = round(subtotal * comm_rate, 2)
@@ -410,7 +422,6 @@ def create_simulated_part_order(conn: sqlite3.Connection, payload: dict[str, Any
         """,
         (order_id, pl["seller_id"], subtotal, comm_rate, comm_amount, round(subtotal - comm_amount, 2), now),
     )
-    conn.execute("UPDATE part_listings SET stock_qty = stock_qty - ?, updated_at = ? WHERE id = ?", (qty, now, pl["id"]))
     record_audit(conn, buyer["id"], buyer["roles"][0], "part_order_simulated", "order", order_id, {"part_listing_id": pl["id"], "qty": qty})
     create_notification(
         conn,
@@ -554,11 +565,16 @@ def submit_quotation(conn: sqlite3.Connection, part_request_id: int, payload: di
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Cannot quote a request in status '{req['status']}'.")
     part_listing_id = payload.get("part_listing_id")
     if part_listing_id is not None:
-        pl_row = conn.execute("SELECT seller_id FROM part_listings WHERE id = ?", (part_listing_id,)).fetchone()
+        pl_row = conn.execute(
+            "SELECT seller_id, status, stock_qty FROM part_listings WHERE id = ?",
+            (part_listing_id,),
+        ).fetchone()
         if not pl_row:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Referenced part listing not found.")
-        if pl_row["seller_id"] != seller["id"] and "admin" not in seller["roles"]:
+        if pl_row["seller_id"] != seller["id"]:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot reference another seller's part listing.")
+        if pl_row["status"] != "active" or pl_row["stock_qty"] < req["quantity"]:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Referenced part listing does not have enough active stock.")
 
     now = utc_now_iso()
     q_cur = conn.execute(
@@ -662,6 +678,45 @@ def accept_quotation(conn: sqlite3.Connection, quotation_id: int, payload: dict[
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Cannot accept quotation in status '{q['status']}'.")
 
     now = utc_now_iso()
+    claimed_request = conn.execute(
+        """
+        UPDATE part_requests SET status = 'accepted', updated_at = ?
+        WHERE id = ? AND status IN ('open', 'quoted', 'reopened')
+        RETURNING id
+        """,
+        (now, req["id"]),
+    ).fetchone()
+    if not claimed_request:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Request is no longer open for acceptance.")
+
+    accepted_quote = conn.execute(
+        """
+        UPDATE seller_quotations SET status = 'accepted', updated_at = ?
+        WHERE id = ? AND status NOT IN ('rejected', 'withdrawn', 'accepted')
+        RETURNING id
+        """,
+        (now, quotation_id),
+    ).fetchone()
+    if not accepted_quote:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Quotation is no longer available.")
+
+    if q["part_listing_id"] is not None:
+        qty = int(req["quantity"])
+        reserved = conn.execute(
+            """
+            UPDATE part_listings
+            SET stock_qty = stock_qty - ?, updated_at = ?
+            WHERE id = ? AND seller_id = ? AND status = 'active' AND stock_qty >= ?
+            RETURNING id
+            """,
+            (qty, now, q["part_listing_id"], q["seller_id"], qty),
+        ).fetchone()
+        if not reserved:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Referenced part listing is no longer active or has insufficient stock.",
+            )
+
     latest_co = conn.execute(
         "SELECT * FROM counter_offers WHERE quotation_id = ? ORDER BY id DESC LIMIT 1",
         (quotation_id,),
@@ -675,12 +730,10 @@ def accept_quotation(conn: sqlite3.Connection, quotation_id: int, payload: dict[
     comm_rate = get_setting_float(conn, "parts_commission_rate", 0.05)
     comm_amount = round(subtotal * comm_rate, 2)
 
-    conn.execute("UPDATE seller_quotations SET status = 'accepted', updated_at = ? WHERE id = ?", (now, quotation_id))
     conn.execute(
         "UPDATE seller_quotations SET status = 'rejected', updated_at = ? WHERE part_request_id = ? AND id != ?",
         (now, req["id"], quotation_id),
     )
-    conn.execute("UPDATE part_requests SET status = 'accepted', updated_at = ? WHERE id = ?", (now, req["id"]))
 
     o_cur = conn.execute(
         """
