@@ -118,7 +118,7 @@ def accept_quote(
     user: dict = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
 ):
-    with db_transaction(settings.database_path) as conn:
+    with db_transaction(settings.database_path, immediate=True) as conn:
         return accept_quotation(conn, quotation_id, payload.model_dump(), user)
 
 
