@@ -71,7 +71,7 @@ def order_part(
     user: dict = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
 ):
-    with db_transaction(settings.database_path) as conn:
+    with db_transaction(settings.database_path, immediate=True) as conn:
         order = create_simulated_part_order(conn, payload.model_dump(), user)
     return {"order": order}
 
