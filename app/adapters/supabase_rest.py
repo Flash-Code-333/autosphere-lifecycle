@@ -83,13 +83,19 @@ def _bike_image_map(settings: Settings) -> dict[tuple[str, str], str]:
 
 
 def _resolve_bike_image(img_map: dict[tuple[str, str], str], make: str, model: str) -> Optional[str]:
-    k = (make.strip().lower(), model.strip().lower())
+    mk_low = make.strip().lower()
+    m_low = model.strip().lower()
+    k = (mk_low, m_low)
     if k in img_map:
         return img_map[k]
-    m_low = model.strip().lower()
-    mk_low = make.strip().lower()
+    # Handle brand alias mismatches such as vehicles.make="BMW" vs motorcycle_models.brand_name="BMW Motorrad"
     for (b, m), url in img_map.items():
-        if b == mk_low and (m in m_low or m_low in m):
+        brand_match = (b == mk_low) or b.startswith(mk_low) or mk_low.startswith(b)
+        if brand_match and m == m_low:
+            return url
+    for (b, m), url in img_map.items():
+        brand_match = (b == mk_low) or b.startswith(mk_low) or mk_low.startswith(b)
+        if brand_match and (m in m_low or m_low in m):
             return url
     return None
 
