@@ -1,0 +1,29 @@
+# Changelog
+
+## v0.4.0 — Motorcycle-Only Platform, First-Image KTM Studio UI/UX & Bike Comparison
+- Removed all car options across navigation, quick search, home filters, marketplace listings, external evaluation, parts finder, My Garage, reverse auction, and seller/admin forms so the platform UI focuses exclusively on motorcycles.
+- Redesigned the UI/UX around the first mockup screen (`02`): crisp white top header bar with solid racing-orange (`#ff5a00`) active tab, dark gunmetal studio hero with giant model watermark typography (`DUKE` / `TRIPLE` / `CLASSIC` / `RACING`), left slider/action rail, right `01-04` vertical stepper rail with orange FAB, and 4-column vertical-grid architectural sections (`02 Motor & Lineup`, `03 Bike & Compare`, `04 Own & Maintain`).
+- Implemented side-by-side **Bike Comparison** ([compare.js](file:///home/ark123/Music/autosphere-lifecycle-main/static/js/pages/compare.js)) at `/compare` supporting up to 3 motorcycles, `+ Compare` card/hero toggles, persistent selection with a floating sticky comparison dock, difference-only filtering, automatic best-value indicators, and a visual SVG price vs. odometer chart.
+
+## v0.3.0 — Dark Showroom Studio UI/UX Conversion
+- Converted the AutoSphere frontend shell (`static/react/main.jsx`, `static/index.html`), stylesheet architecture (`tokens.css`, `base.css`, `components.css`, `pages.css`, `react-theme.css`), vehicle cards (`static/js/components.js`), home page (`static/js/pages/home.js`), and inner page alignment (`vehicle_want.js`, `account.js`) into a dark automotive showroom studio UI/UX (`#06070a` studio charcoal, `#1368f5` electric blue primary CTAs/eyebrow dashes, `#ec0000` / `#ff2636` motorsport red accents).
+- Rebuilt the navigation header with the AutoSphere geometric emblem lockup (`Cars | Bikes` category links), wide-tracked uppercase centered navigation, `Explore` mega-menu, right-aligned search popover (`/`), and account indicator.
+- Replaced the home page with a full-bleed dark concrete studio hero (`static/assets/studio-hero-bg.webp`) with live car/bike stage switcher & dynamic model callout, a 4-column chamfered `Our Lineup` showcase rail with inline filtering/search, and an `About AutoSphere` diagonal split section (`static/assets/about-road-bg.webp`) with 3 vertical-divider lifecycle pillars (`PPI Verified`, `Smart Garage & Parts Finder`, `Reverse Auction`).
+- Extended `tests/test_frontend_smoke.py` to assert serving of the new WebP studio/road assets and rebuilt `static/build/app.js` and `static/build/app.css`.
+
+## v0.2.1 — Project-Wide Audit, Security Hardening & Python 3.9+ Compatibility
+- Replaced Python 3.10+ `|` union annotations across Pydantic schemas, FastAPI routers, services, and scripts with `Optional[...]` and added `TrimmedModel` whitespace validation so the backend runs cleanly on Python 3.9+ as well as 3.11+.
+- Escaped dynamic ReportLab XML text in `app/services/pdf_report.py` to prevent PDF generation crashes on `&`, `<`, or `>` characters in defects or remarks.
+- Hardened authorization and integrity checks: inspection reassignment now revokes prior assignees' view/edit access, `submit_inspection_report` blocks approved/cancelled bookings, `marketplace.py` enforces image-only gallery media and rejected-listing transitions, `parts.py` validates fitment year ranges, seller-owned `part_listing_id` references, and garage ownership on alerts, `communication.py` validates `order_id` counterparties on reviews, `auth.py` preserves existing seller bio on partial profile updates, and `admin.py` provisions role profiles on role promotion.
+- Fixed frontend JSX double-escaping in `static/react/main.jsx`, added modal backdrop click-to-close, added keyboard support to the interactive parts diagram, added URL filter pre-fill in `marketplace.js`, added `try/catch` error toast handling across interactive handlers, and removed obsolete `static/js/app.js`.
+- Updated `README.md`, `docs/DECISIONS.md`, and integration tests.
+
+## v0.2.0 — 80k Ferr Studio Design Conversion & Expanded Demo Dataset
+- Converted frontend design system (`tokens.css`, `base.css`, `components.css`, `pages.css`, `react-theme.css`) and React shell (`static/react/main.jsx`, `static/index.html`) to an architectural obsidian (`#171a19`) & Geist variable font style inspired by `80k-ferrstudio.vercel.app`, featuring a 4-layer progressive frosted navbar, mega-menu, live quick-search pill, conic-glow hero search bar, overhanging studio vehicle cards, horizontal scrollable vehicle rails, numbered `01 / 02 / 03` editorial specification grids, and alpine horizon footer.
+- Generated 12 transparent WebP studio vehicle cutouts in `static/demo-assets/` and expanded `scripts/seed_demo.py` (with `--reset-demo` support) to populate 12 demo vehicles (8 cars, 4 bikes), 10 spare parts across all 7 system zones with 20 seller listings, 2 My Garage vehicles with shareable resale summary, 4 PPI bookings / 3 approved reports, 2 Reverse Auction requests with competing quotes & counteroffer, and simulated order/messaging history.
+
+## v0.1.0 — Initial Academic Prototype Implementation
+- Applied initial SQLite schema migration (`migrations/001_initial_schema.sql`) covering shared users, roles, vehicles, listings, inspections, My Garage, parts, reverse auctions, simulated orders, conversations, complaints, notifications, and audit logs.
+- Implemented FastAPI backend routers, service layer, bcrypt + JWT cookie auth, strict RBAC, magic-byte file validation/access control, ReportLab PDF inspection export, and simulated payment/telephony adapters.
+- Built mobile-first responsive HTML5, modular CSS, and vanilla ES6 JS frontend covering all 10 required customer routes plus Seller, Parts Seller, Inspector/Garage Partner, and Admin dashboards.
+- Added demo seeder, offline valuation evaluation script, unit/integration test suite, and architecture documentation.

@@ -1,0 +1,402 @@
+[
+  {
+    "id": 47,
+    "brand": "Aprilia",
+    "model": "RS 457",
+    "year": 2024,
+    "image_path": "/static/images/bikes/aprilia/rs-457.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 49,
+    "brand": "Aprilia",
+    "model": "RS 660",
+    "year": 2023,
+    "image_path": "/static/images/bikes/aprilia/rs-660.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 46,
+    "brand": "Aprilia",
+    "model": "RSV4 Factory",
+    "year": 2023,
+    "image_path": "/static/images/bikes/aprilia/rsv4-factory.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 50,
+    "brand": "Aprilia",
+    "model": "Tuareg 660",
+    "year": 2022,
+    "image_path": "/static/images/bikes/aprilia/tuareg-660.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 48,
+    "brand": "Aprilia",
+    "model": "Tuono 660",
+    "year": 2023,
+    "image_path": "/static/images/bikes/aprilia/tuono-660.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 33,
+    "brand": "BMW Motorrad",
+    "model": "F 900 XR",
+    "year": 2023,
+    "image_path": "/static/images/bikes/bmw/f-900-xr.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 34,
+    "brand": "BMW Motorrad",
+    "model": "G 310 RR",
+    "year": 2023,
+    "image_path": "/static/images/bikes/bmw/g-310-rr.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 32,
+    "brand": "BMW Motorrad",
+    "model": "R 1300 GS",
+    "year": 2024,
+    "image_path": "/static/images/bikes/bmw/r-1300-gs.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 35,
+    "brand": "BMW Motorrad",
+    "model": "R nineT",
+    "year": 2024,
+    "image_path": "/static/images/bikes/bmw/r-ninet.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 31,
+    "brand": "BMW Motorrad",
+    "model": "S 1000 RR",
+    "year": 2023,
+    "image_path": "/static/images/bikes/bmw/s-1000-rr.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 22,
+    "brand": "Ducati",
+    "model": "Monster SP",
+    "year": 2023,
+    "image_path": "/static/images/bikes/ducati/monster-sp.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 24,
+    "brand": "Ducati",
+    "model": "Multistrada V4",
+    "year": 2023,
+    "image_path": "/static/images/bikes/ducati/multistrada-v4.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 21,
+    "brand": "Ducati",
+    "model": "Panigale V4 S",
+    "year": 2023,
+    "image_path": "/static/images/bikes/ducati/panigale-v4-s.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 25,
+    "brand": "Ducati",
+    "model": "Scrambler Icon",
+    "year": 2024,
+    "image_path": "/static/images/bikes/ducati/scrambler-icon.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 23,
+    "brand": "Ducati",
+    "model": "Streetfighter V2",
+    "year": 2022,
+    "image_path": "/static/images/bikes/ducati/streetfighter-v2.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 40,
+    "brand": "Honda",
+    "model": "Africa Twin",
+    "year": 2023,
+    "image_path": "/static/images/bikes/honda/africa-twin.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 38,
+    "brand": "Honda",
+    "model": "CB350RS",
+    "year": 2024,
+    "image_path": "/static/images/bikes/honda/cb350rs.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 36,
+    "brand": "Honda",
+    "model": "CBR1000RR-R",
+    "year": 2023,
+    "image_path": "/static/images/bikes/honda/cbr1000rr-r.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 37,
+    "brand": "Honda",
+    "model": "CBR650R",
+    "year": 2024,
+    "image_path": "/static/images/bikes/honda/cbr650r.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 39,
+    "brand": "Honda",
+    "model": "NX500",
+    "year": 2024,
+    "image_path": "/static/images/bikes/honda/nx500.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 5,
+    "brand": "KTM",
+    "model": "200 Duke",
+    "year": 2022,
+    "image_path": "/static/images/bikes/ktm/200-duke.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 4,
+    "brand": "KTM",
+    "model": "250 Duke",
+    "year": 2024,
+    "image_path": "/static/images/bikes/ktm/250-duke.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 3,
+    "brand": "KTM",
+    "model": "390 Adventure",
+    "year": 2023,
+    "image_path": "/static/images/bikes/ktm/390-adventure.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 1,
+    "brand": "KTM",
+    "model": "390 Duke",
+    "year": 2024,
+    "image_path": "/static/images/bikes/ktm/390-duke.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 2,
+    "brand": "KTM",
+    "model": "RC 390",
+    "year": 2023,
+    "image_path": "/static/images/bikes/ktm/rc-390.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 29,
+    "brand": "Kawasaki",
+    "model": "Ninja 500",
+    "year": 2024,
+    "image_path": "/static/images/bikes/kawasaki/ninja-500.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 26,
+    "brand": "Kawasaki",
+    "model": "Ninja ZX-10R",
+    "year": 2023,
+    "image_path": "/static/images/bikes/kawasaki/ninja-zx-10r.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 27,
+    "brand": "Kawasaki",
+    "model": "Ninja ZX-6R",
+    "year": 2024,
+    "image_path": "/static/images/bikes/kawasaki/ninja-zx-6r.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 30,
+    "brand": "Kawasaki",
+    "model": "Versys 650",
+    "year": 2022,
+    "image_path": "/static/images/bikes/kawasaki/versys-650.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 28,
+    "brand": "Kawasaki",
+    "model": "Z900",
+    "year": 2023,
+    "image_path": "/static/images/bikes/kawasaki/z900.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 6,
+    "brand": "Royal Enfield",
+    "model": "Classic 350",
+    "year": 2024,
+    "image_path": "/static/images/bikes/royal-enfield/classic-350.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 9,
+    "brand": "Royal Enfield",
+    "model": "Continental GT 650",
+    "year": 2023,
+    "image_path": "/static/images/bikes/royal-enfield/continental-gt-650.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 7,
+    "brand": "Royal Enfield",
+    "model": "Himalayan 450",
+    "year": 2024,
+    "image_path": "/static/images/bikes/royal-enfield/himalayan-450.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 8,
+    "brand": "Royal Enfield",
+    "model": "Interceptor 650",
+    "year": 2023,
+    "image_path": "/static/images/bikes/royal-enfield/interceptor-650.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 10,
+    "brand": "Royal Enfield",
+    "model": "Super Meteor 650",
+    "year": 2024,
+    "image_path": "/static/images/bikes/royal-enfield/super-meteor-650.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 43,
+    "brand": "Suzuki",
+    "model": "GSX-S1000GT",
+    "year": 2023,
+    "image_path": "/static/images/bikes/suzuki/gsx-s1000gt.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 44,
+    "brand": "Suzuki",
+    "model": "Gixxer SF 250",
+    "year": 2024,
+    "image_path": "/static/images/bikes/suzuki/gixxer-sf-250.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 41,
+    "brand": "Suzuki",
+    "model": "Hayabusa",
+    "year": 2023,
+    "image_path": "/static/images/bikes/suzuki/hayabusa.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 42,
+    "brand": "Suzuki",
+    "model": "V-Strom 800DE",
+    "year": 2024,
+    "image_path": "/static/images/bikes/suzuki/v-strom-800de.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 45,
+    "brand": "Suzuki",
+    "model": "V-Strom SX 250",
+    "year": 2023,
+    "image_path": "/static/images/bikes/suzuki/v-strom-sx-250.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 18,
+    "brand": "Triumph",
+    "model": "Scrambler 400 X",
+    "year": 2024,
+    "image_path": "/static/images/bikes/triumph/scrambler-400-x.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 17,
+    "brand": "Triumph",
+    "model": "Speed 400",
+    "year": 2024,
+    "image_path": "/static/images/bikes/triumph/speed-400.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 16,
+    "brand": "Triumph",
+    "model": "Street Triple 765",
+    "year": 2023,
+    "image_path": "/static/images/bikes/triumph/street-triple-765.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 20,
+    "brand": "Triumph",
+    "model": "Tiger 900",
+    "year": 2023,
+    "image_path": "/static/images/bikes/triumph/tiger-900.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 19,
+    "brand": "Triumph",
+    "model": "Trident 660",
+    "year": 2022,
+    "image_path": "/static/images/bikes/triumph/trident-660.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 15,
+    "brand": "Yamaha",
+    "model": "FZ25",
+    "year": 2022,
+    "image_path": "/static/images/bikes/yamaha/fz25.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 14,
+    "brand": "Yamaha",
+    "model": "MT-03",
+    "year": 2023,
+    "image_path": "/static/images/bikes/yamaha/mt-03.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 12,
+    "brand": "Yamaha",
+    "model": "MT-15 V2",
+    "year": 2024,
+    "image_path": "/static/images/bikes/yamaha/mt-15-v2.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 11,
+    "brand": "Yamaha",
+    "model": "YZF-R15M",
+    "year": 2024,
+    "image_path": "/static/images/bikes/yamaha/yzf-r15m.webp",
+    "image_status": "verified"
+  },
+  {
+    "id": 13,
+    "brand": "Yamaha",
+    "model": "YZF-R3",
+    "year": 2023,
+    "image_path": "/static/images/bikes/yamaha/yzf-r3.webp",
+    "image_status": "verified"
+  }
+]
