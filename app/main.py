@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
 from typing import Optional
 from fastapi import FastAPI, HTTPException, Request, status
@@ -34,7 +35,8 @@ def create_app(settings_override: Optional[Settings] = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        run_migrations(settings)
+        if os.environ.get("SKIP_MIGRATIONS_ON_STARTUP", "").lower() not in ("1", "true", "yes"):
+            run_migrations(settings)
         yield
 
     app = FastAPI(

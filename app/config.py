@@ -44,25 +44,33 @@ def _normalize_database_url(raw: str) -> Optional[str]:
     return val
 
 
+def _is_vercel() -> bool:
+    return bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+
+
 def _resolve_secret_key(app_env: str, db_path: Path) -> str:
     env_secret = os.environ.get("APP_SECRET_KEY", "").strip()
     if env_secret and env_secret != PLACEHOLDER_SECRET and len(env_secret) >= 24:
         return env_secret
     if app_env != "development":
         raise RuntimeError("APP_SECRET_KEY must be set to a strong secret when APP_ENV != development.")
-    secret_file = db_path.parent / ".dev_secret"
-    secret_file.parent.mkdir(parents=True, exist_ok=True)
-    if secret_file.is_file():
-        saved = secret_file.read_text(encoding="utf-8").strip()
-        if len(saved) >= 24:
-            return saved
-    generated = secrets.token_urlsafe(48)
-    secret_file.write_text(generated, encoding="utf-8")
+    secret_dir = Path("/tmp/autosphere") if _is_vercel() else db_path.parent
+    secret_file = secret_dir / ".dev_secret"
     try:
-        os.chmod(secret_file, 0o600)
+        secret_file.parent.mkdir(parents=True, exist_ok=True)
+        if secret_file.is_file():
+            saved = secret_file.read_text(encoding="utf-8").strip()
+            if len(saved) >= 24:
+                return saved
+        generated = secrets.token_urlsafe(48)
+        secret_file.write_text(generated, encoding="utf-8")
+        try:
+            os.chmod(secret_file, 0o600)
+        except OSError:
+            pass
+        return generated
     except OSError:
-        pass
-    return generated
+        return secrets.token_urlsafe(48)
 
 
 def _parse_csv(raw: str) -> tuple[str, ...]:
@@ -102,10 +110,15 @@ class Settings:
 
 def load_settings(database_path_override: Optional[Path] = None, upload_dir_override: Optional[Path] = None) -> Settings:
     app_env = os.environ.get("APP_ENV", "development").strip().lower() or "development"
-    db_path = database_path_override or _resolve_path(os.environ.get("DATABASE_PATH", ""), "data/autosphere.db")
-    upload_dir = upload_dir_override or _resolve_path(os.environ.get("UPLOAD_DIR", ""), "data/uploads")
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    upload_dir.mkdir(parents=True, exist_ok=True)
+    default_db = "/tmp/autosphere.db" if _is_vercel() else "data/autosphere.db"
+    default_uploads = "/tmp/uploads" if _is_vercel() else "data/uploads"
+    db_path = database_path_override or _resolve_path(os.environ.get("DATABASE_PATH", ""), default_db)
+    upload_dir = upload_dir_override or _resolve_path(os.environ.get("UPLOAD_DIR", ""), default_uploads)
+    try:
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        upload_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
 
     # Keep isolated test environments strictly on their temp SQLite database unless explicitly overridden.
     database_url = None if database_path_override is not None else _normalize_database_url(os.environ.get("DATABASE_URL", ""))

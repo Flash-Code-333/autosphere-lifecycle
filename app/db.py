@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import sqlite3
 import threading
@@ -179,9 +180,10 @@ def _get_pg_pool(database_url: str) -> Any:
             if ("supabase.co" in dsn or "supabase.com" in dsn) and "sslmode=" not in dsn:
                 sep = "&" if "?" in dsn else "?"
                 dsn = f"{dsn}{sep}sslmode=require"
+            is_serverless = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
             pool = psycopg2.pool.ThreadedConnectionPool(
                 minconn=1,
-                maxconn=15,
+                maxconn=2 if is_serverless else 15,
                 dsn=dsn,
                 connect_timeout=10,
             )
