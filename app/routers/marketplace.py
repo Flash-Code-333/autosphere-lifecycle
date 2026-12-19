@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from typing import Optional
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.adapters import supabase_rest
 from app.config import Settings
 from app.db import db_transaction, get_connection
 from app.schemas import ListingModerationRequest, VehicleListingCreateRequest
@@ -17,6 +18,8 @@ bikes_router = APIRouter(prefix="/api/bikes", tags=["bikes"])
 
 @bikes_router.get("/brands")
 def list_bike_brands(settings: Settings = Depends(get_settings)):
+    if supabase_rest.is_rest_fallback_enabled(settings):
+        return supabase_rest.list_bike_brands(settings)
     conn = get_connection(settings.database_path)
     try:
         rows = conn.execute(
@@ -42,6 +45,8 @@ def list_bike_models(
     q: Optional[str] = None,
     settings: Settings = Depends(get_settings),
 ):
+    if supabase_rest.is_rest_fallback_enabled(settings):
+        return supabase_rest.list_bike_models(settings, brand=brand, q=q)
     conn = get_connection(settings.database_path)
     try:
         clauses = ["v.category = 'bike'", "vl.listing_state = 'approved'"]
@@ -105,29 +110,29 @@ def browse_listings(
     page_size: int = Query(12, ge=1, le=100),
     settings: Settings = Depends(get_settings),
 ):
+    filters = {
+        "category": category,
+        "make": make,
+        "model": model,
+        "variant": variant,
+        "fuel_type": fuel_type,
+        "transmission": transmission,
+        "location": location,
+        "min_price": min_price,
+        "max_price": max_price,
+        "min_year": min_year,
+        "max_year": max_year,
+        "max_km": max_km,
+        "q": q,
+        "sort": sort,
+        "page": page,
+        "page_size": page_size,
+    }
+    if supabase_rest.is_rest_fallback_enabled(settings):
+        return supabase_rest.search_listings(settings, filters)
     conn = get_connection(settings.database_path)
     try:
-        return search_listings(
-            conn,
-            {
-                "category": category,
-                "make": make,
-                "model": model,
-                "variant": variant,
-                "fuel_type": fuel_type,
-                "transmission": transmission,
-                "location": location,
-                "min_price": min_price,
-                "max_price": max_price,
-                "min_year": min_year,
-                "max_year": max_year,
-                "max_km": max_km,
-                "q": q,
-                "sort": sort,
-                "page": page,
-                "page_size": page_size,
-            },
-        )
+        return search_listings(conn, filters)
     finally:
         conn.close()
 
@@ -150,6 +155,11 @@ def listing_detail(
     user: Optional[dict] = Depends(get_current_user_optional),
     settings: Settings = Depends(get_settings),
 ):
+    if supabase_rest.is_rest_fallback_enabled(settings):
+        listing = supabase_rest.get_listing_detail(settings, listing_id)
+        if not listing:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Listing not found.")
+        return {"listing": listing}
     conn = get_connection(settings.database_path)
     try:
         return {"listing": get_listing_detail(conn, listing_id, user)}

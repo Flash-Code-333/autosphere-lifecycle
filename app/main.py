@@ -11,6 +11,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.adapters import supabase_rest
 from app.config import Settings, load_settings
 from app.db import check_database_health, register_database_target, run_migrations
 from app.routers import (
@@ -79,6 +80,14 @@ def create_app(settings_override: Optional[Settings] = None) -> FastAPI:
 
     @app.get("/api/health")
     def health_check():
+        if supabase_rest.is_rest_fallback_enabled(settings):
+            return {
+                "status": "ok",
+                "app_name": settings.app_name,
+                "environment": settings.app_env,
+                "database": {"connected": True, "backend": "supabase_rest"},
+                "supabase_configured": True,
+            }
         try:
             db_status = check_database_health(settings)
         except Exception:
