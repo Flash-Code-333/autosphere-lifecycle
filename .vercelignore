@@ -1,0 +1,25 @@
+# Local state, databases, and secrets
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.sqlite
+*.sqlite3
+uploads/
+*.log
+
+# Dev & non-runtime directories
+.git/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+tests/
+docs/
+scripts/
+AGENT.md
+CHANGELOG.md
