@@ -14,66 +14,22 @@ import {
 
 const PARTS_YEARS = Array.from({ length: 2026 - 2005 + 1 }, (_, i) => 2026 - i);
 
-const FALLBACK_BIKE_FITMENTS = [
-  { make: "Aprilia", model: "RS 457" },
-  { make: "Aprilia", model: "RS 660" },
-  { make: "BMW", model: "R nineT" },
-  { make: "BMW", model: "S 1000 RR" },
-  { make: "Ducati", model: "Monster SP" },
-  { make: "Ducati", model: "Panigale V4 S" },
-  { make: "Ducati", model: "Scrambler Icon" },
-  { make: "Honda", model: "CB350RS" },
-  { make: "Honda", model: "CBR650R" },
-  { make: "KTM", model: "390 Adventure" },
-  { make: "KTM", model: "390 Duke" },
-  { make: "KTM", model: "RC 390" },
-  { make: "Kawasaki", model: "Ninja 500" },
-  { make: "Kawasaki", model: "Ninja ZX-10R" },
-  { make: "Kawasaki", model: "Ninja ZX-6R" },
-  { make: "Kawasaki", model: "Z900" },
-  { make: "Royal Enfield", model: "Classic 350" },
-  { make: "Royal Enfield", model: "Himalayan 450" },
-  { make: "Suzuki", model: "Gixxer SF 250" },
-  { make: "Suzuki", model: "Hayabusa" },
-  { make: "Triumph", model: "Scrambler 400 X" },
-  { make: "Triumph", model: "Speed 400" },
-  { make: "Triumph", model: "Street Triple 765" },
-  { make: "Triumph", model: "Trident 660" },
-  { make: "Yamaha", model: "MT-03" },
-  { make: "Yamaha", model: "MT-15 V2" },
-  { make: "Yamaha", model: "YZF-R15M" },
-];
-
-const FALLBACK_OEM_CODES = [
-  "AS-LED-HEAD-400",
-  "BRM-07BB37SA",
-  "DID-520VX3-118",
-  "EBC-FA630HH",
-  "EVT-PRN0145",
-  "KN-YA-1515",
-  "KTM-93032000033",
-  "MTL-7100-10W50",
-  "NGK-CR9EIA-9",
-  "OHL-STX46-TR",
-  "PUIG-20755F",
-  "RLN-428-R15",
-  "WP-43570891",
-  "YUA-YTX9-BS",
-];
-
 const COMMON_PART_KEYWORDS = [
   "Brake Pad",
   "Chain",
   "Air Filter",
-  "Motul",
-  "Spark Plug",
+  "Oil Filter",
   "Clutch",
-  "Fork Oil Seal",
-  "Monoshock",
   "Battery",
+  "Sensor",
+  "Bearing",
+  "Shock",
+  "Spark Plug",
   "Headlight",
-  "Windscreen",
   "Mirror",
+  "Handlebar",
+  "Indicator",
+  "Exhaust",
 ];
 
 function setSelectValueWithFallback(selectEl, value, label = value) {
@@ -114,14 +70,26 @@ export async function renderPartsFinder(container) {
 
     <div id="parts-alerts-bar" class="section-block" hidden></div>
 
+    <section id="parts-companies-section" class="section-block">
+      <div class="flex-between" style="margin-bottom:12px;">
+        <div>
+          <span class="eyebrow-label"><span class="status-dot"></span> Verified Parts Suppliers</span>
+          <h2 class="h2" style="margin-top:6px;">AutoSphere Parts Companies</h2>
+        </div>
+        <span id="parts-companies-count" class="small-text muted">Loading suppliers...</span>
+      </div>
+      <div id="parts-companies-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;">
+        <div class="state-box"><div class="spinner"></div><p>Loading parts companies...</p></div>
+      </div>
+    </section>
+
     <div class="parts-finder-layout section-block">
       <form id="parts-filter-form" class="card form-grid">
         <div class="field full">
-          <label for="p-gv">Auto-Filter by My Garage Motorcycle</label>
+          <label for="p-gv">Auto-Filter by My Garage Vehicle</label>
           <select id="p-gv" name="garage_vehicle_id">
             <option value="">-- Optional: Select from My Garage --</option>
             ${garageVehicles
-              .filter((gv) => gv.vehicle.category === "bike")
               .map(
                 (gv) => `<option value="${gv.garage_vehicle.id}" ${String(gv.garage_vehicle.id) === qs.get("garage_vehicle_id") ? "selected" : ""}>
                   ${esc(gv.vehicle.year)} ${esc(gv.vehicle.make)} ${esc(gv.vehicle.model)}
@@ -133,7 +101,9 @@ export async function renderPartsFinder(container) {
         <div class="field">
           <label for="p-cat">Category</label>
           <select id="p-cat" name="vehicle_category">
-            <option value="bike" selected>Motorcycle (2-Wheeler)</option>
+            <option value="" ${!qs.get("vehicle_category") ? "selected" : ""}>All Vehicles (Bike &amp; Car)</option>
+            <option value="bike" ${qs.get("vehicle_category") === "bike" ? "selected" : ""}>Motorcycle (2-Wheeler)</option>
+            <option value="car" ${qs.get("vehicle_category") === "car" ? "selected" : ""}>Car (4-Wheeler)</option>
           </select>
         </div>
         <div class="field">
@@ -200,7 +170,7 @@ export async function renderPartsFinder(container) {
   const oemSelect = document.getElementById("p-oem");
   const querySelect = document.getElementById("p-q");
 
-  let fitmentPairs = [...FALLBACK_BIKE_FITMENTS];
+  let fitmentPairs = [];
 
   const syncModels = (desiredModel = modelSelect.value) => {
     const mk = makeSelect.value.trim().toLowerCase();
@@ -254,22 +224,108 @@ export async function renderPartsFinder(container) {
 
   if (qs.get("year")) setSelectValueWithFallback(yearSelect, qs.get("year"));
   populateMakeModelSelects(qs.get("make") || "", qs.get("model") || "");
-  populateOemSelect(FALLBACK_OEM_CODES, qs.get("oem_number") || "");
+  populateOemSelect([], qs.get("oem_number") || "");
   populatePartQuerySelect([], qs.get("q") || "");
 
+  const loadCompanies = async () => {
+    const grid = document.getElementById("parts-companies-grid");
+    const countEl = document.getElementById("parts-companies-count");
+    if (!grid) return;
+    try {
+      const data = await apiRequest("/api/parts/companies");
+      const companies = data.companies || [];
+      if (countEl) countEl.textContent = `${companies.length} active supplier${companies.length === 1 ? "" : "s"}`;
+      if (!companies.length) {
+        grid.innerHTML = renderEmptyState("No parts companies found", "Active parts suppliers will appear here once added to the database.");
+        return;
+      }
+      grid.innerHTML = companies
+        .map(
+          (c) => `
+        <article class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            ${c.logo_url ? `<img src="${esc(c.logo_url)}" alt="${esc(c.company_name)} logo" style="width:58px;height:58px;border-radius:12px;object-fit:contain;background:transparent;flex-shrink:0;"/>` : ""}
+            <div style="min-width:0;">
+              <strong style="display:block;font-size:0.98rem;line-height:1.25;">${esc(c.company_name)}</strong>
+              <span class="small-text muted">${esc(c.city)}, ${esc(c.state)}</span>
+            </div>
+          </div>
+          <p class="small-text" style="margin:0;color:var(--text-secondary);">${esc(c.specialization)}</p>
+          <p class="small-text muted" style="margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${esc(c.description)}</p>
+          <div class="flex-between" style="margin-top:auto;padding-top:6px;">
+            <span class="badge badge-info">${c.product_count || 0} products</span>
+            <button type="button" class="btn btn-secondary btn-sm view-company-btn" data-company-id="${c.id}">View Catalog →</button>
+          </div>
+        </article>`
+        )
+        .join("");
+
+      grid.querySelectorAll(".view-company-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const cid = btn.dataset.companyId;
+          openModal("Parts Company Catalog", `<div class="state-box"><div class="spinner"></div><p>Loading company products...</p></div>`, async (m) => {
+            try {
+              const res = await apiRequest(`/api/parts/companies/${cid}/products`);
+              const comp = res.company;
+              const prods = res.products || [];
+              m.innerHTML = `
+                <div style="display:flex;gap:14px;align-items:center;margin-bottom:14px;">
+                  ${comp.logo_url ? `<img src="${esc(comp.logo_url)}" alt="${esc(comp.company_name)}" style="width:72px;height:72px;border-radius:14px;object-fit:contain;background:transparent;"/>` : ""}
+                  <div>
+                    <h3 style="margin:0;">${esc(comp.company_name)}</h3>
+                    <div class="small-text muted">${esc(comp.specialization)} • ${esc(comp.city)}, ${esc(comp.state)}</div>
+                    <div class="small-text muted">${esc(comp.address)}</div>
+                    <div class="small-text muted">Contact (Demo): ${esc(comp.contact_email)} • ${esc(comp.contact_phone_masked)}</div>
+                  </div>
+                </div>
+                <p class="small-text" style="margin-bottom:14px;">${esc(comp.description)}</p>
+                ${
+                  prods.length
+                    ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;">
+                        ${prods
+                          .map(
+                            (pr) => `
+                          <div class="card" style="padding:10px;display:flex;flex-direction:column;gap:6px;">
+                            ${pr.image_url ? `<img src="${esc(pr.image_url)}" alt="${esc(pr.name)}" style="width:100%;height:126px;object-fit:contain;background:transparent;border-radius:8px;"/>` : ""}
+                            <strong class="small-text">${esc(pr.name)}</strong>
+                            <div class="small-text muted">${esc(pr.brand)} • ${esc(pr.category)}</div>
+                            <div class="flex-between">
+                              <strong>${formatINR(pr.price)}</strong>
+                              ${renderBadge(pr.condition.replaceAll("_", " "), pr.condition === "new_oem" ? "success" : "info", "•")}
+                            </div>
+                            <div class="small-text muted">Stock: ${pr.stock_qty} • Fits ${(pr.fitments || []).length} model(s)</div>
+                          </div>`
+                          )
+                          .join("")}
+                      </div>`
+                    : `<p class="muted">No active products listed for this supplier.</p>`
+                }
+              `;
+            } catch (err) {
+              m.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+            }
+          });
+        });
+      });
+    } catch (err) {
+      if (countEl) countEl.textContent = "Unavailable";
+      grid.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+    }
+  };
+
   Promise.allSettled([
-    apiRequest("/api/listings?category=bike&page_size=100"),
+    apiRequest("/api/bikes/models"),
     apiRequest("/api/parts"),
-  ]).then(([listingsRes, partsRes]) => {
+  ]).then(([bikesRes, partsRes]) => {
     if (!container.isConnected) return;
     const extraPairs = [];
-    const oemCodes = [...FALLBACK_OEM_CODES];
+    const oemCodes = [];
     const partNames = [];
 
-    if (listingsRes.status === "fulfilled") {
-      (listingsRes.value.items || []).forEach((i) => {
-        if (i.vehicle?.make && i.vehicle?.model) {
-          extraPairs.push({ make: i.vehicle.make, model: i.vehicle.model });
+    if (bikesRes.status === "fulfilled") {
+      (bikesRes.value.models || []).forEach((b) => {
+        if (b.brand && b.model) {
+          extraPairs.push({ make: b.brand, model: b.model });
         }
       });
     }
@@ -284,7 +340,7 @@ export async function renderPartsFinder(container) {
     }
 
     const pairMap = new Map();
-    [...fitmentPairs, ...extraPairs].forEach((p) => {
+    extraPairs.forEach((p) => {
       const k = `${p.make.toLowerCase()}|${p.model.toLowerCase()}`;
       if (!pairMap.has(k)) pairMap.set(k, p);
     });
@@ -447,14 +503,17 @@ export async function renderPartsFinder(container) {
 
           return `
           <article class="card">
-            <div class="flex-between">
-              <div>
-                <h2 class="h2">${esc(p.name)} <span class="small-text muted">(${esc(p.brand)})</span></h2>
-                <div class="flex-row">
-                  ${fitBadge}
-                  ${renderBadge(p.system_zone.replaceAll("_", " "), "info", "⚙")}
-                  ${p.oem_number ? `<span class="mono-tag">OEM: ${esc(p.oem_number)}</span>` : ""}
-                  ${p.is_safety_critical ? renderBadge("Safety-Critical Component", "danger", "!") : ""}
+            <div class="flex-between" style="gap:16px;align-items:flex-start;">
+              <div style="display:flex;gap:14px;align-items:flex-start;min-width:0;">
+                ${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" style="width:110px;height:82px;object-fit:contain;background:transparent;border-radius:10px;flex-shrink:0;"/>` : ""}
+                <div style="min-width:0;">
+                  <h2 class="h2">${esc(p.name)} <span class="small-text muted">(${esc(p.brand)})</span></h2>
+                  <div class="flex-row">
+                    ${fitBadge}
+                    ${renderBadge(p.system_zone.replaceAll("_", " "), "info", "⚙")}
+                    ${p.oem_number ? `<span class="mono-tag">OEM: ${esc(p.oem_number)}</span>` : ""}
+                    ${p.is_safety_critical ? renderBadge("Safety-Critical Component", "danger", "!") : ""}
+                  </div>
                 </div>
               </div>
               <div style="text-align:right;">
@@ -494,7 +553,15 @@ export async function renderPartsFinder(container) {
                       .map(
                         (l) => `
                       <tr>
-                        <td><strong>${esc(l.seller_name)}</strong><div class="small-text muted">${esc(l.location)}</div></td>
+                        <td>
+                          <div style="display:flex;align-items:center;gap:8px;">
+                            ${l.company_logo_url ? `<img src="${esc(l.company_logo_url)}" alt="${esc(l.company_name || l.seller_name)}" style="width:28px;height:28px;border-radius:6px;object-fit:contain;background:transparent;flex-shrink:0;"/>` : ""}
+                            <div>
+                              <strong>${esc(l.company_name || l.seller_name)}</strong>
+                              <div class="small-text muted">${esc(l.location)}</div>
+                            </div>
+                          </div>
+                        </td>
                         <td>${renderBadge(l.condition.replaceAll("_", " "), l.condition === "new_oem" ? "success" : "info", "•")}</td>
                         <td class="tabular"><strong>${formatINR(l.price)}</strong></td>
                         <td>${l.stock_qty > 0 ? l.stock_qty : `<span class="muted">0</span>`}</td>
@@ -630,7 +697,7 @@ export async function renderPartsFinder(container) {
   });
   document.getElementById("btn-parts-reset").addEventListener("click", () => {
     document.getElementById("p-gv").value = "";
-    document.getElementById("p-cat").value = "bike";
+    document.getElementById("p-cat").value = "";
     makeSelect.value = "";
     syncModels("");
     yearSelect.value = "";
@@ -717,5 +784,5 @@ export async function renderPartsFinder(container) {
   });
 
   renderDiagram();
-  await Promise.all([loadAlertsBar(), loadParts()]);
+  await Promise.all([loadCompanies(), loadAlertsBar(), loadParts()]);
 }

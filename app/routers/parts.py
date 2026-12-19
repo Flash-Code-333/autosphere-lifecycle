@@ -10,7 +10,14 @@ from app.db import db_transaction, get_connection, utc_now_iso
 from app.schemas import PartListingCreateRequest, PartOrderCreateRequest
 from app.security import get_current_user, get_current_user_optional, get_settings, require_roles
 from app.services.intelligence import classify_part_image_assistive
-from app.services.parts import create_part_listing, create_simulated_part_order, search_parts
+from app.services.parts import (
+    create_part_listing,
+    create_simulated_part_order,
+    get_part_product_detail,
+    get_parts_company_products,
+    list_parts_companies,
+    search_parts,
+)
 
 router = APIRouter(prefix="/api/parts", tags=["parts"])
 
@@ -50,6 +57,73 @@ def find_parts(
             },
             user,
         )
+    finally:
+        conn.close()
+
+
+@router.get("/companies")
+def get_parts_companies(settings: Settings = Depends(get_settings)):
+    conn = get_connection(settings.database_path)
+    try:
+        companies = list_parts_companies(conn, active_only=True)
+        return {"companies": companies, "total": len(companies)}
+    finally:
+        conn.close()
+
+
+@router.get("/companies/{company_id}/products")
+def get_company_catalog(company_id: int, settings: Settings = Depends(get_settings)):
+    conn = get_connection(settings.database_path)
+    try:
+        return get_parts_company_products(conn, company_id)
+    finally:
+        conn.close()
+
+
+@router.get("/products")
+def list_part_products(
+    garage_vehicle_id: Optional[int] = None,
+    vehicle_category: Optional[str] = None,
+    make: Optional[str] = None,
+    model: Optional[str] = None,
+    year: Optional[int] = None,
+    variant: Optional[str] = None,
+    engine_spec: Optional[str] = None,
+    system_zone: Optional[str] = None,
+    condition: Optional[str] = None,
+    oem_number: Optional[str] = None,
+    q: Optional[str] = None,
+    user: Optional[dict] = Depends(get_current_user_optional),
+    settings: Settings = Depends(get_settings),
+):
+    conn = get_connection(settings.database_path)
+    try:
+        return search_parts(
+            conn,
+            {
+                "garage_vehicle_id": garage_vehicle_id,
+                "vehicle_category": vehicle_category,
+                "make": make,
+                "model": model,
+                "year": year,
+                "variant": variant,
+                "engine_spec": engine_spec,
+                "system_zone": system_zone,
+                "condition": condition,
+                "oem_number": oem_number,
+                "q": q,
+            },
+            user,
+        )
+    finally:
+        conn.close()
+
+
+@router.get("/products/{part_id}")
+def get_part_product(part_id: int, settings: Settings = Depends(get_settings)):
+    conn = get_connection(settings.database_path)
+    try:
+        return {"product": get_part_product_detail(conn, part_id)}
     finally:
         conn.close()
 

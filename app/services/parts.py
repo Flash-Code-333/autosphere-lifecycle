@@ -153,16 +153,29 @@ def search_parts(conn: sqlite3.Connection, params: dict[str, Any], user: Optiona
     listings_by_part: dict[int, list[dict[str, Any]]] = {pid: [] for pid in part_ids}
     for l in conn.execute(
         f"""
-        SELECT pl.*, u.full_name AS seller_name, u.city AS seller_city,
+        SELECT pl.*,
+               u.full_name AS seller_name,
+               u.city AS seller_city,
+               pcp.company_name,
+               pcp.slug AS company_slug,
+               pcp.specialization AS company_specialization,
+               pcp.logo_file_id AS company_logo_file_id,
+               pcp.status AS company_status,
                COALESCE((SELECT AVG(rating) FROM reviews WHERE target_user_id = pl.seller_id), 0) AS seller_rating
         FROM part_listings pl
         JOIN users u ON u.id = pl.seller_id
+        LEFT JOIN parts_company_profiles pcp ON pcp.user_id = pl.seller_id
         WHERE {' AND '.join(listing_clauses)}
         ORDER BY pl.price ASC
         """,
         l_args,
     ).fetchall():
-        listings_by_part[l["part_id"]].append(dict(l))
+        ld = dict(l)
+        ld["image_url"] = f"/api/files/{ld['image_file_id']}" if ld.get("image_file_id") else None
+        ld["company_logo_url"] = (
+            f"/api/files/{ld['company_logo_file_id']}" if ld.get("company_logo_file_id") else None
+        )
+        listings_by_part[ld["part_id"]].append(ld)
 
     active_alerts: set[int] = set()
     if user:
@@ -236,6 +249,7 @@ def search_parts(conn: sqlite3.Connection, params: dict[str, Any], user: Optiona
         part["fitment_label"] = fit_label
         part["fitment_reason"] = fit_reason
         part["listings"] = listings
+        part["image_url"] = next((l["image_url"] for l in listings if l.get("image_url")), None)
         part["min_price"] = min((l["price"] for l in listings), default=None)
         part["max_price"] = max((l["price"] for l in listings), default=None)
         part["alternatives"] = alts
@@ -250,6 +264,133 @@ def search_parts(conn: sqlite3.Connection, params: dict[str, Any], user: Optiona
         "target_vehicle": target_vehicle,
         "parts": results,
     }
+
+
+def list_parts_companies(conn: sqlite3.Connection, active_only: bool = True) -> list[dict[str, Any]]:
+    import json
+
+    where = "WHERE pcp.status = 'active'" if active_only else ""
+    rows = conn.execute(
+        f"""
+        SELECT pcp.*,
+               u.full_name,
+               u.is_active AS user_is_active,
+               (SELECT COUNT(*) FROM part_listings pl WHERE pl.seller_id = pcp.user_id AND pl.status = 'active') AS product_count
+        FROM parts_company_profiles pcp
+        JOIN users u ON u.id = pcp.user_id
+        {where}
+        ORDER BY pcp.company_name ASC
+        """
+    ).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        d = dict(r)
+        try:
+            d["categories"] = json.loads(d.get("categories_json") or "[]")
+        except (TypeError, ValueError):
+            d["categories"] = []
+        d["logo_url"] = f"/api/files/{d['logo_file_id']}" if d.get("logo_file_id") else None
+        d["is_demo"] = bool(d.get("is_demo"))
+        d["rating_avg"] = float(d.get("rating_avg") or 0.0)
+        d["id"] = d["user_id"]
+        out.append(d)
+    return out
+
+
+def get_parts_company_products(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
+    import json
+
+    comp_row = conn.execute(
+        """
+        SELECT pcp.*, u.full_name, u.is_active AS user_is_active
+        FROM parts_company_profiles pcp
+        JOIN users u ON u.id = pcp.user_id
+        WHERE pcp.user_id = ?
+        """,
+        (company_id,),
+    ).fetchone()
+    if not comp_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Parts company not found.")
+
+    company = dict(comp_row)
+    try:
+        company["categories"] = json.loads(company.get("categories_json") or "[]")
+    except (TypeError, ValueError):
+        company["categories"] = []
+    company["logo_url"] = f"/api/files/{company['logo_file_id']}" if company.get("logo_file_id") else None
+    company["is_demo"] = bool(company.get("is_demo"))
+    company["rating_avg"] = float(company.get("rating_avg") or 0.0)
+    company["id"] = company["user_id"]
+
+    rows = conn.execute(
+        """
+        SELECT pl.*, p.name, p.category, p.system_zone, p.oem_number, p.brand,
+               p.is_safety_critical, p.description
+        FROM part_listings pl
+        JOIN parts p ON p.id = pl.part_id
+        WHERE pl.seller_id = ? AND pl.status = 'active'
+        ORDER BY p.name ASC
+        """,
+        (company_id,),
+    ).fetchall()
+
+    products: list[dict[str, Any]] = []
+    for r in rows:
+        item = dict(r)
+        item["is_safety_critical"] = bool(item.get("is_safety_critical"))
+        item["image_url"] = f"/api/files/{item['image_file_id']}" if item.get("image_file_id") else None
+        fitments = [
+            dict(f)
+            for f in conn.execute("SELECT * FROM part_fitments WHERE part_id = ? ORDER BY id ASC", (item["part_id"],)).fetchall()
+        ]
+        item["fitments"] = fitments
+        item["company_name"] = company["company_name"]
+        item["company_logo_url"] = company["logo_url"]
+        products.append(item)
+
+    company["product_count"] = len(products)
+    return {"company": company, "products": products}
+
+
+def get_part_product_detail(conn: sqlite3.Connection, part_id: int) -> dict[str, Any]:
+    row = conn.execute("SELECT * FROM parts WHERE id = ?", (part_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Part product not found.")
+    part = dict(row)
+    part["is_safety_critical"] = bool(part.get("is_safety_critical"))
+    fitments = [
+        dict(f)
+        for f in conn.execute("SELECT * FROM part_fitments WHERE part_id = ? ORDER BY fitment_confidence ASC, id ASC", (part_id,)).fetchall()
+    ]
+    listings = []
+    for l in conn.execute(
+        """
+        SELECT pl.*,
+               u.full_name AS seller_name,
+               u.city AS seller_city,
+               pcp.company_name,
+               pcp.slug AS company_slug,
+               pcp.specialization AS company_specialization,
+               pcp.logo_file_id AS company_logo_file_id
+        FROM part_listings pl
+        JOIN users u ON u.id = pl.seller_id
+        LEFT JOIN parts_company_profiles pcp ON pcp.user_id = pl.seller_id
+        WHERE pl.part_id = ? AND pl.status = 'active'
+        ORDER BY pl.price ASC
+        """,
+        (part_id,),
+    ).fetchall():
+        ld = dict(l)
+        ld["image_url"] = f"/api/files/{ld['image_file_id']}" if ld.get("image_file_id") else None
+        ld["company_logo_url"] = (
+            f"/api/files/{ld['company_logo_file_id']}" if ld.get("company_logo_file_id") else None
+        )
+        listings.append(ld)
+
+    part["fitments"] = fitments
+    part["listings"] = listings
+    part["image_url"] = next((l["image_url"] for l in listings if l.get("image_url")), None)
+    return part
 
 
 def create_part_listing(conn: sqlite3.Connection, payload: dict[str, Any], actor: dict) -> dict[str, Any]:

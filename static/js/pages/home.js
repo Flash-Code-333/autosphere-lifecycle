@@ -267,12 +267,17 @@ export async function renderHome(container) {
     activeHeroIdx = (idx + heroPool.length) % heroPool.length;
     const item = heroPool[activeHeroIdx];
     const v = item.vehicle;
-    const thumb = item.gallery?.[0]?.url;
+    const isHeroDuke390 =
+      String(v.make || "").toLowerCase().includes("ktm") &&
+      String(v.model || "").toLowerCase().includes("390 duke");
+    const thumb = isHeroDuke390
+      ? "/static/images/hero/ktm-duke-390-hero.png"
+      : item.gallery?.[0]?.url;
 
     heroKicker.textContent = v.make.toUpperCase();
     heroBgWord.textContent = getWatermarkWord(v);
     heroBikeStage.innerHTML = thumb
-      ? `<img src="${esc(thumb)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" />`
+      ? `<img src="${esc(thumb)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" style="object-fit:contain;width:100%;height:100%;background:transparent;" />`
       : vehiclePlaceholderSvg();
     heroBikeStage.classList.add("is-3d");
     heroBikeStage.style.setProperty("--hero-rotate-y", "0deg");

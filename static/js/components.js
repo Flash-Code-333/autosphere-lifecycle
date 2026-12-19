@@ -174,7 +174,7 @@ export function renderVehicleCard(item, options = {}) {
   const { highlightQuery = "", extraClass = "" } = options;
   const v = item.vehicle;
   const thumb = item.gallery && item.gallery.length
-    ? `<img src="${esc(item.gallery[0].url)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" loading="lazy" decoding="async" />`
+    ? `<img src="${esc(item.gallery[0].url)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.closest('.other-photo').dataset.imgError='1';this.outerHTML='<div class=&quot;img-fallback&quot; style=&quot;display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:var(--muted);font-size:12px;&quot;>Image unavailable</div>';" />`
     : vehiclePlaceholderSvg();
 
   const favs = getFavorites();

@@ -96,17 +96,41 @@ def save_validated_file(
 
 
 def resolve_stored_path(upload_dir: Path, storage_name: str) -> Path:
-    if storage_name.startswith("demo-asset:") or storage_name.startswith("bike-asset:"):
-        asset_name = Path(storage_name.split(":", 1)[1]).name
-        demo_dir = (Path(__file__).resolve().parent.parent.parent / "static" / "demo-assets").resolve()
-        candidate = (demo_dir / asset_name).resolve()
-        if candidate.parent == demo_dir and candidate.is_file():
-            return candidate
-        bike_dir = (Path(__file__).resolve().parent.parent.parent / "static" / "bike-images").resolve()
-        bike_candidate = (bike_dir / asset_name).resolve()
-        if bike_candidate.parent == bike_dir and bike_candidate.is_file():
-            return bike_candidate
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found.")
+    prefix_dirs = {
+        "demo-asset:": ("demo-assets", "bike-images"),
+        "bike-asset:": ("bike-images", "demo-assets"),
+        "part-company-logo:": ("part-logos",),
+        "part-asset:": ("part-images",),
+    }
+    upload_subdirs = {
+        "bike-asset:": "bikes",
+        "part-company-logo:": "parts_companies",
+        "part-asset:": "parts",
+    }
+    static_root = Path(__file__).resolve().parent.parent.parent / "static"
+    for prefix, subdirs in prefix_dirs.items():
+        if storage_name.startswith(prefix):
+            asset_name = Path(storage_name.split(":", 1)[1]).name
+            if prefix == "bike-asset:":
+                img_bikes_root = (static_root / "images" / "bikes").resolve()
+                if img_bikes_root.is_dir():
+                    for match in img_bikes_root.rglob(asset_name):
+                        resolved = match.resolve()
+                        if str(resolved).startswith(str(img_bikes_root)) and resolved.is_file():
+                            return resolved
+            if prefix in upload_subdirs:
+                up_root = (upload_dir / upload_subdirs[prefix]).resolve()
+                if up_root.is_dir():
+                    for match in up_root.rglob(asset_name):
+                        resolved = match.resolve()
+                        if str(resolved).startswith(str(up_root)) and resolved.is_file():
+                            return resolved
+            for subdir in subdirs:
+                base_dir = (static_root / subdir).resolve()
+                candidate = (base_dir / asset_name).resolve()
+                if candidate.parent == base_dir and candidate.is_file():
+                    return candidate
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found.")
 
     base = upload_dir.resolve()
     candidate = (base / Path(storage_name).name).resolve()

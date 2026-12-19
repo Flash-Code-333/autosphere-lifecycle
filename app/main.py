@@ -15,6 +15,7 @@ from app.db import check_database_health, register_database_target, run_migratio
 from app.routers import (
     admin,
     auth,
+    catalog,
     communication,
     files,
     garage,
@@ -94,6 +95,8 @@ def create_app(settings_override: Optional[Settings] = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(files.router)
     app.include_router(marketplace.router)
+    app.include_router(marketplace.bikes_router)
+    app.include_router(catalog.router)
     app.include_router(vehicle_want.router)
     app.include_router(inspections.router)
     app.include_router(garage.router)

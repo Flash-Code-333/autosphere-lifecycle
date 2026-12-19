@@ -211,7 +211,7 @@ export async function renderListingDetail(container, listingId) {
     const fee = state.publicSettings.inspection_fee_bike;
 
     const mainVisual = item.gallery && item.gallery.length
-      ? `<img src="${esc(item.gallery[0].url)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" />`
+      ? `<img src="${esc(item.gallery[0].url)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" loading="eager" decoding="async" onerror="this.onerror=null;this.outerHTML='<div class=&quot;img-fallback&quot; style=&quot;display:flex;align-items:center;justify-content:center;width:100%;height:260px;color:var(--muted);&quot;>Image unavailable</div>';" />`
       : vehiclePlaceholderSvg();
 
     const isInCompare = getCompareIds().includes(Number(item.id));

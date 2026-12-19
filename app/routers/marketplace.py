@@ -12,6 +12,77 @@ from app.security import get_current_user, get_current_user_optional, get_settin
 from app.services.marketplace import create_listing, get_listing_detail, moderate_listing, search_listings
 
 router = APIRouter(prefix="/api/listings", tags=["marketplace"])
+bikes_router = APIRouter(prefix="/api/bikes", tags=["bikes"])
+
+
+@bikes_router.get("/brands")
+def list_bike_brands(settings: Settings = Depends(get_settings)):
+    conn = get_connection(settings.database_path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT v.make AS brand,
+                   COUNT(DISTINCT v.model) AS model_count,
+                   COUNT(DISTINCT vl.id) AS listing_count
+            FROM vehicles v
+            JOIN vehicle_listings vl ON vl.vehicle_id = v.id
+            WHERE v.category = 'bike' AND vl.listing_state = 'approved'
+            GROUP BY v.make
+            ORDER BY v.make ASC
+            """
+        ).fetchall()
+        return {"brands": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@bikes_router.get("/models")
+def list_bike_models(
+    brand: Optional[str] = None,
+    q: Optional[str] = None,
+    settings: Settings = Depends(get_settings),
+):
+    conn = get_connection(settings.database_path)
+    try:
+        clauses = ["v.category = 'bike'", "vl.listing_state = 'approved'"]
+        args: list = []
+        if brand:
+            clauses.append("LOWER(v.make) = ?")
+            args.append(brand.strip().lower())
+        if q:
+            like = f"%{q.strip().lower()}%"
+            clauses.append("(LOWER(v.make) LIKE ? OR LOWER(v.model) LIKE ? OR LOWER(COALESCE(v.variant, '')) LIKE ?)")
+            args.extend([like, like, like])
+        rows = conn.execute(
+            f"""
+            SELECT v.id AS vehicle_id,
+                   vl.id AS listing_id,
+                   v.make AS brand,
+                   v.model,
+                   v.variant,
+                   v.year,
+                   v.engine_spec,
+                   v.color,
+                   vl.asking_price,
+                   v.city,
+                   v.state,
+                   lm.file_id AS image_file_id
+            FROM vehicles v
+            JOIN vehicle_listings vl ON vl.vehicle_id = v.id
+            LEFT JOIN listing_media lm ON lm.listing_id = vl.id AND lm.is_primary = 1 AND lm.is_private_doc = 0
+            WHERE {' AND '.join(clauses)}
+            ORDER BY v.make ASC, v.model ASC, vl.id ASC
+            """,
+            args,
+        ).fetchall()
+        models = []
+        for r in rows:
+            d = dict(r)
+            d["image_url"] = f"/api/files/{d['image_file_id']}" if d.get("image_file_id") else None
+            models.append(d)
+        return {"models": models, "total": len(models)}
+    finally:
+        conn.close()
 
 
 @router.get("")

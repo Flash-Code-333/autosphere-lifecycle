@@ -194,7 +194,7 @@ def get_file(
         conn.close()
 
     cache_header = (
-        "public, max-age=3600"
+        "public, max-age=60, must-revalidate"
         if row["visibility"] in ("public_listing", "public_part")
         else ("private, no-store" if row["visibility"] in ("private_doc", "garage_doc") else "private, max-age=300")
     )
