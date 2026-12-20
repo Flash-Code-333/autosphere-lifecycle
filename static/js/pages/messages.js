@@ -1,5 +1,8 @@
+import React from "react";
 import { apiRequest, state, uploadFile } from "../api.js";
-import { authReturnHref, closeModal, esc, formatDate, openModal, renderEmptyState, renderStatusBadge, showToast, withSubmitLock } from "../components.js";
+import { mountReact } from "../../react/mount.js";
+import GhostComplete from "../../react/components/GhostComplete.jsx";
+import { authReturnHref, closeModal, esc, formatDate, openModal, renderEmptyState, renderStatusBadge, showToast } from "../components.js";
 
 export async function renderMessages(container) {
   if (!state.user) {
@@ -105,38 +108,33 @@ export async function renderMessages(container) {
         </div>
 
         ${isBlocked ? `<div class="alert alert-danger small-text" style="margin-top:10px;">This conversation is blocked. Messaging is disabled.</div>` : `
-          <form id="msg-send-form" class="stack" style="margin-top:12px;">
-            <div class="msg-compose-row">
-              <input id="msg-body" name="body" required class="msg-compose-text" aria-label="Message text" placeholder="Type a message..." />
-              <input id="msg-file" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" class="msg-compose-file" aria-label="Attach image or PDF" />
-              <button type="submit" class="btn btn-primary btn-sm">Send</button>
-            </div>
-          </form>`}
+          <div id="msg-composer-mount" style="margin-top:12px;"></div>`}
       `;
 
-      const form = threadEl.querySelector("#msg-send-form");
-      if (form) {
-        form.addEventListener("submit", async (e) => {
-          e.preventDefault();
-          await withSubmitLock(form, async () => {
-            const body = threadEl.querySelector("#msg-body").value;
-            const fileInput = threadEl.querySelector("#msg-file");
-            try {
+      const composerMount = threadEl.querySelector("#msg-composer-mount");
+      if (composerMount) {
+        const ctxLabel = `${c.context_type}${c.context_id ? ` #${c.context_id}` : ""}`;
+        mountReact(
+          composerMount,
+          React.createElement(GhostComplete, {
+            recipientName: other ? other.full_name : "Participant",
+            contextLabel: ctxLabel,
+            placeholder: "Type a message... (try 'Hi, is this motorcycle...')",
+            disabled: isBlocked,
+            onSend: async (body, file) => {
               let attId = null;
-              if (fileInput.files && fileInput.files[0]) {
-                const up = await uploadFile(fileInput.files[0], "chat_attachment", "conversation", convId);
+              if (file) {
+                const up = await uploadFile(file, "chat_attachment", "conversation", convId);
                 attId = up.file.id;
               }
               await apiRequest(`/api/conversations/${convId}/messages`, {
                 method: "POST",
                 body: { body, attachment_file_id: attId },
               });
-              loadThread(convId);
-            } catch (err) {
-              showToast(err.message, "error");
-            }
-          });
-        });
+              await loadThread(convId);
+            },
+          })
+        );
       }
 
       threadEl.querySelector("#btn-sim-call").addEventListener("click", async () => {

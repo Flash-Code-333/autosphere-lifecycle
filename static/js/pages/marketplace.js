@@ -49,7 +49,9 @@ export async function renderMarketplace(container) {
         </div>
         <div class="field">
           <label for="f-make">Make</label>
-          <input id="f-make" name="make" value="${esc(urlParams.get("make") || "")}" placeholder="e.g. KTM, Royal Enfield, Yamaha" />
+          <select id="f-make" name="make" aria-label="Filter by Make">
+            <option value="">All Makes</option>
+          </select>
         </div>
         <div class="field">
           <label for="f-min-price">Min Price (₹)</label>
@@ -87,7 +89,9 @@ export async function renderMarketplace(container) {
         </div>
         <div class="field">
           <label for="f-location">City / State</label>
-          <input id="f-location" name="location" value="${esc(urlParams.get("location") || "")}" placeholder="e.g. Pune, Bengaluru" />
+          <select id="f-location" name="location" aria-label="Filter by City or State">
+            <option value="">All Locations</option>
+          </select>
         </div>
         <div class="field">
           <label for="f-sort">Sort</label>
@@ -116,6 +120,83 @@ export async function renderMarketplace(container) {
   `;
 
   const form = document.getElementById("market-filter-form");
+  const makeSelect = form.querySelector("#f-make");
+  const locSelect = form.querySelector("#f-location");
+  const initialMake = (urlParams.get("make") || "").trim();
+  const initialLoc = (urlParams.get("location") || "").trim();
+  const initialFuel = (urlParams.get("fuel_type") || "").trim();
+  const initialTrans = (urlParams.get("transmission") || "").trim();
+  const initialSort = (urlParams.get("sort") || "newest").trim();
+  if (initialSort && form.querySelector("#f-sort")) {
+    form.querySelector("#f-sort").value = initialSort;
+  }
+
+  const populateFilterDropdowns = async () => {
+    if (makeSelect) {
+      makeSelect.innerHTML = `<option value="">Loading makes...</option>`;
+      makeSelect.disabled = true;
+    }
+    if (locSelect) {
+      locSelect.innerHTML = `<option value="">Loading locations...</option>`;
+      locSelect.disabled = true;
+    }
+    try {
+      const meta = await apiRequest("/api/bikes/filters");
+      const makes = Array.isArray(meta.makes) ? meta.makes : [];
+      const states = Array.isArray(meta.states) ? meta.states : [];
+      const cities = Array.isArray(meta.cities) ? meta.cities : [];
+
+      if (makeSelect) {
+        const makeOpts = [`<option value="">All Makes</option>`];
+        if (!makes.length) {
+          makeOpts.push(`<option value="" disabled>No makes available</option>`);
+        } else {
+          makes.forEach((mk) => {
+            makeOpts.push(`<option value="${esc(mk)}">${esc(mk)}</option>`);
+          });
+        }
+        if (initialMake && !makes.some((m) => m.toLowerCase() === initialMake.toLowerCase())) {
+          makeOpts.push(`<option value="${esc(initialMake)}">${esc(initialMake)}</option>`);
+        }
+        makeSelect.innerHTML = makeOpts.join("");
+        const matchedMake = makes.find((m) => m.toLowerCase() === initialMake.toLowerCase());
+        makeSelect.value = matchedMake || initialMake || "";
+        makeSelect.disabled = false;
+      }
+
+      if (locSelect) {
+        const locOpts = [`<option value="">All Locations</option>`];
+        if (!states.length && !cities.length) {
+          locOpts.push(`<option value="" disabled>No locations available</option>`);
+        } else {
+          if (states.length) {
+            locOpts.push(`<optgroup label="States">${states.map((st) => `<option value="${esc(st)}">${esc(st)}</option>`).join("")}</optgroup>`);
+          }
+          if (cities.length) {
+            locOpts.push(`<optgroup label="Cities">${cities.map((ct) => `<option value="${esc(ct)}">${esc(ct)}</option>`).join("")}</optgroup>`);
+          }
+        }
+        const allLocs = [...states, ...cities];
+        if (initialLoc && !allLocs.some((l) => l.toLowerCase() === initialLoc.toLowerCase())) {
+          locOpts.push(`<option value="${esc(initialLoc)}">${esc(initialLoc)}</option>`);
+        }
+        locSelect.innerHTML = locOpts.join("");
+        const matchedLoc = allLocs.find((l) => l.toLowerCase() === initialLoc.toLowerCase());
+        locSelect.value = matchedLoc || initialLoc || "";
+        locSelect.disabled = false;
+      }
+    } catch {
+      if (makeSelect) {
+        makeSelect.innerHTML = `<option value="">All Makes (failed to load)</option>${initialMake ? `<option value="${esc(initialMake)}" selected>${esc(initialMake)}</option>` : ""}`;
+        makeSelect.disabled = false;
+      }
+      if (locSelect) {
+        locSelect.innerHTML = `<option value="">All Locations (failed to load)</option>${initialLoc ? `<option value="${esc(initialLoc)}" selected>${esc(initialLoc)}</option>` : ""}`;
+        locSelect.disabled = false;
+      }
+    }
+  };
+
   let currentPage = Math.max(1, Number(urlParams.get("page") || 1));
   const PAGE_SIZE = 24;
 
@@ -199,6 +280,7 @@ export async function renderMarketplace(container) {
     form.reset();
     load(1);
   });
+  await populateFilterDropdowns();
   await load(currentPage);
 }
 

@@ -248,6 +248,7 @@
   flex: 1;
   flex-direction: column;
   justify-content: center;
+  overflow: hidden;
   container-type: size;
 }
 
@@ -789,6 +790,12 @@
   white-space: nowrap;
 }
 
+@container (max-height: 170px) {
+  .magic-bento__steps {
+    display: none;
+  }
+}
+
 @container (max-height: 78px) {
   .magic-bento__setting ~ .magic-bento__setting {
     display: none;
@@ -797,6 +804,12 @@
 
 @container (max-height: 60px) {
   .magic-bento__hub {
+    display: none;
+  }
+}
+
+@container (max-height: 44px) {
+  .magic-bento__flow {
     display: none;
   }
 }

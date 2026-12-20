@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
 
 from app.config import Settings
-from app.db import get_connection, get_setting_float
+from app.db import db_transaction, get_connection, get_setting_float, utc_now_iso
 from app.security import get_current_user, get_settings
+from app.services.audit import create_notification, record_audit, record_status_change
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
+
+CANCELLABLE_ORDER_STATUSES = {"created_simulated", "confirmed_simulated"}
+
+
+class OrderCancelRequest(BaseModel):
+    reason: Optional[str] = Field(default=None, max_length=400)
 
 
 @router.get("/settings/public")
@@ -72,3 +81,94 @@ def list_my_orders(
         return {"orders": orders}
     finally:
         conn.close()
+
+
+@router.post("/{order_id}/cancel")
+def cancel_order(
+    order_id: int,
+    payload: Optional[OrderCancelRequest] = None,
+    user: dict = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+):
+    reason = (payload.reason or "").strip() if payload and payload.reason else "Cancelled by user"
+    now = utc_now_iso()
+
+    with db_transaction(settings.database_path, immediate=True) as conn:
+        order = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+        if not order:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found.")
+
+        is_admin = "admin" in user["roles"]
+        if order["buyer_id"] != user["id"] and not is_admin:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to cancel this order.")
+
+        old_status = order["order_status"]
+        if old_status not in CANCELLABLE_ORDER_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Order in status '{old_status}' cannot be cancelled.",
+            )
+
+        updated_row = conn.execute(
+            """
+            UPDATE orders
+            SET order_status = 'cancelled', updated_at = ?
+            WHERE id = ? AND order_status IN ('created_simulated', 'confirmed_simulated')
+            RETURNING id
+            """,
+            (now, order_id),
+        ).fetchone()
+        if not updated_row:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Order is no longer eligible for cancellation.",
+            )
+
+        pay = conn.execute(
+            "SELECT * FROM payment_records WHERE order_id = ? ORDER BY id DESC LIMIT 1",
+            (order_id,),
+        ).fetchone()
+        comm = conn.execute(
+            "SELECT * FROM commission_records WHERE order_id = ? ORDER BY id DESC LIMIT 1",
+            (order_id,),
+        ).fetchone()
+
+        pay_dict = dict(pay) if pay else None
+        if pay_dict and pay_dict["status"] == "simulated_paid":
+            refund_notice = (
+                "Order cancelled. Automatic refund is not supported in this simulated payment adapter; "
+                "payment remains recorded as 'simulated_paid' pending manual follow-up."
+            )
+        elif pay_dict and pay_dict["status"] == "simulated_pending":
+            refund_notice = "Order cancelled. No simulated payment was settled ('simulated_pending')."
+        else:
+            refund_notice = "Order cancelled."
+
+        record_status_change(conn, "order", order_id, old_status, "cancelled", user["id"], reason)
+        record_audit(
+            conn,
+            user["id"],
+            "admin" if is_admin else user["roles"][0],
+            "order_cancelled",
+            "order",
+            order_id,
+            {"old_status": old_status, "reason": reason, "payment_status": pay_dict["status"] if pay_dict else None},
+        )
+        if order["seller_id"] and order["seller_id"] != user["id"]:
+            create_notification(
+                conn,
+                order["seller_id"],
+                f"Order #{order_id} Cancelled",
+                f"Order #{order_id} ({order['item_summary']}) was cancelled.",
+                "/account",
+            )
+
+        refreshed = dict(conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone())
+        refreshed["is_simulated"] = bool(refreshed["is_simulated"])
+        refreshed["payment_record"] = pay_dict
+        refreshed["commission_record"] = dict(comm) if comm else None
+
+    return {
+        "order": refreshed,
+        "refund_notice": refund_notice,
+    }

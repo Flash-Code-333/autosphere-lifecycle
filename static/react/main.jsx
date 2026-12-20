@@ -291,8 +291,8 @@ function App() {
   const [location, setLocation] = useState(
     () => window.location.pathname + window.location.search,
   );
+  const [navTick, setNavTick] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [megaOpen, setMegaOpen] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
   const [compareIds, setCompareIdsState] = useState(() => getCompareIds());
   const [, setHeaderRevision] = useState(0);
@@ -324,20 +324,18 @@ function App() {
   const navigate = useCallback((to) => {
     window.history.pushState({}, "", to);
     setLocation(window.location.pathname + window.location.search);
+    setNavTick((t) => t + 1);
     setMenuOpen(false);
-    setMegaOpen(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
   useEffect(() => {
     window.appNavigate = navigate;
-    const handlePopState = () =>
+    const handlePopState = () => {
       setLocation(window.location.pathname + window.location.search);
+      setNavTick((t) => t + 1);
+    };
     const handleClick = (event) => {
-      const target = event.target;
-      if (!target.closest(".site-header") && !target.closest("#mega-menu")) {
-        setMegaOpen(false);
-      }
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target.closest("a[data-link]");
       if (!link || link.target === "_blank") return;
@@ -347,7 +345,6 @@ function App() {
     const handleKeyDown = (event) => {
       if (event.key === "Escape") {
         closeModal();
-        setMegaOpen(false);
         setMenuOpen(false);
       }
     };
@@ -446,7 +443,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [location, path, sessionReady, updateHeader]);
+  }, [location, path, navTick, sessionReady, updateHeader]);
 
   const userFirstName = state.user ? state.user.full_name.split(" ")[0] : "Sign in";
   const hasRoles = hasRole("individual_seller", "dealer", "parts_seller", "inspector", "garage_partner", "admin");
@@ -478,10 +475,10 @@ function App() {
 
       <a href="#main-content" className="skip-link">Skip to main content</a>
 
-      <header ref={headerRef} className={`site-header${megaOpen ? " mega-open" : ""}`}>
+      <header ref={headerRef} className="site-header">
         <div className="site-header-bar">
           <div className="header-left">
-            <a href="/" data-link aria-label="AutoSphere Moto Home" onClick={() => setMegaOpen(false)}>
+            <a href="/" data-link aria-label="AutoSphere Moto Home">
               <BrandWordmark />
             </a>
             <span className="header-moto-tag">Motorcycles</span>
@@ -505,19 +502,6 @@ function App() {
                 </a>
               );
             })}
-
-            <button
-              type="button"
-              className="mega-trigger"
-              aria-expanded={megaOpen}
-              aria-controls="mega-menu"
-              onClick={() => setMegaOpen((o) => !o)}
-            >
-              <span>More</span>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </button>
           </nav>
 
           <div className="header-right">
@@ -559,47 +543,6 @@ function App() {
 
         <RoleLinks />
       </header>
-
-      {megaOpen && (
-        <div className="mega-menu" id="mega-menu">
-          <div className="mega-inner">
-            <div className="mega-col">
-              <span className="mega-label">Motorcycles</span>
-              <a href="/" data-link className={isHome ? "active" : ""}>Showroom Hero</a>
-              <a href="/bikes" data-link className={path === "/bikes" ? "active" : ""}>All Motorcycles</a>
-              <a href="/compare" data-link className={path === "/compare" ? "active" : ""}>Compare Motorcycles</a>
-              <a href="/vehicle-want" data-link className={path === "/vehicle-want" ? "active" : ""}>Evaluate External Bike</a>
-            </div>
-            <div className="mega-col">
-              <span className="mega-label">Inspect &amp; Own</span>
-              <a href="/inspections" data-link className={path === "/inspections" ? "active" : ""}>PPI / PDI Inspections</a>
-              <a href="/garage" data-link className={path === "/garage" ? "active" : ""}>My Bike Garage</a>
-              <a href="/parts" data-link className={path === "/parts" ? "active" : ""}>Motorcycle Parts Finder</a>
-              <a href="/reverse-auction" data-link className={path === "/reverse-auction" ? "active" : ""}>Reverse Auction Quotes</a>
-            </div>
-            <div className="mega-col">
-              <span className="mega-label">Account &amp; Trust</span>
-              <a href="/messages" data-link className={path === "/messages" ? "active" : ""}>Messages &amp; Masked Call</a>
-              <a href="/account" data-link className={path === "/account" ? "active" : ""}>Account &amp; Verification</a>
-              {getRoleLinks().map(([href, label]) => (
-                <a href={href} data-link className={path === href ? "active" : ""} key={href}>
-                  {label}
-                </a>
-              ))}
-            </div>
-            <a href="/compare" data-link className="mega-feature">
-              <div>
-                <small>Motorcycle Lifecycle · ₹0 Local Mode</small>
-                <strong>Discover → Compare → Inspect → Own → Maintain → Resell</strong>
-                <p>
-                  Compare motorcycles side-by-side across price, engine cc, odometer, 12-section PPI checklists, and verified seller trust badges.
-                </p>
-              </div>
-              <span className="btn btn-primary btn-sm" style={{ alignSelf: "flex-start" }}>Compare Motorcycles →</span>
-            </a>
-          </div>
-        </div>
-      )}
 
       {menuOpen && (
         <nav id="mobile-nav" className="mobile-nav" aria-label="Mobile navigation">

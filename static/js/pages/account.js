@@ -1,5 +1,5 @@
-import { apiRequest, refreshSession, state, uploadFile } from "../api.js";
-import { esc, formatDate, formatINR, renderBadge, renderStatusBadge, renderTrustBadges, showToast, withSubmitLock } from "../components.js";
+import { apiRequest, hasRole, refreshSession, state, uploadFile } from "../api.js";
+import { closeModal, esc, formatDate, formatINR, openModal, renderBadge, renderStatusBadge, renderTrustBadges, showToast, withSubmitLock } from "../components.js";
 
 function safeNextTarget() {
   const next = new URLSearchParams(window.location.search).get("next") || "";
@@ -208,53 +208,184 @@ export async function renderAccount(container, onAuthChanged) {
       </form>
     </div>
 
-    <div class="grid grid-2">
-      <div class="card">
-        <h2 class="h3">Simulated Orders &amp; Hybrid Payment Records</h2>
-        <p class="small-text muted">All orders and payment entries below are academic prototype simulations.</p>
-        ${orders.length ? `
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Order</th><th>Type</th><th>Total</th><th>Status</th><th>Simulated Ref</th></tr></thead>
-              <tbody>
-                ${orders
-        .map(
-          (o) => `
-                  <tr>
-                    <td>#${o.id} • ${esc(o.item_summary)}</td>
-                    <td>${esc(o.order_type)}</td>
-                    <td class="tabular">${formatINR(o.total_amount)}</td>
-                    <td>${renderStatusBadge(o.order_status)}</td>
-                    <td class="mono-tag">${esc(o.payment_record ? o.payment_record.simulated_ref : "—")}</td>
-                  </tr>`
-        )
-        .join("")}
-              </tbody>
-            </table>
-          </div>` : `<p class="small-text muted">No orders recorded yet.</p>`}
+    <div class="grid grid-2 section-block">
+      <div class="card" id="simulated-orders-container">
+        <h2 class="h3">Simulated Orders</h2>
+        <p class="small-text muted">All orders below are academic prototype simulations.</p>
+        <div id="simulated-orders-body"></div>
       </div>
 
-      <div class="card">
-        <h2 class="h3">Notifications (${state.unreadNotifications} unread)</h2>
-        ${notifications.length ? `
-          <div class="stack">
-            ${notifications
-        .slice(0, 10)
-        .map(
-          (n) => `
-              <div class="flex-between" style="border-top:1px solid var(--border);padding-top:6px;">
-                <div>
-                  <strong>${esc(n.title)}</strong>
-                  <div class="small-text muted">${esc(n.body)} • ${formatDate(n.created_at)}</div>
-                </div>
-                ${!n.is_read ? `<button type="button" class="btn btn-ghost btn-sm mark-read-btn" data-id="${n.id}">Mark Read</button>` : `<span class="small-text muted">Read</span>`}
-              </div>`
-        )
-        .join("")}
-          </div>` : `<p class="small-text muted">No notifications.</p>`}
+      <div class="card" id="hybrid-payment-records-container">
+        <h2 class="h3">Hybrid Payment Records</h2>
+        <p class="small-text muted">Linked simulated payment and refund/follow-up status for your orders.</p>
+        <div id="hybrid-payment-records-body"></div>
       </div>
     </div>
+
+    <div class="card">
+      <h2 class="h3">Notifications (${state.unreadNotifications} unread)</h2>
+      ${notifications.length ? `
+        <div class="stack">
+          ${notifications
+      .slice(0, 10)
+      .map(
+        (n) => `
+            <div class="flex-between" style="border-top:1px solid var(--border);padding-top:6px;">
+              <div>
+                <strong>${esc(n.title)}</strong>
+                <div class="small-text muted">${esc(n.body)} • ${formatDate(n.created_at)}</div>
+              </div>
+              ${!n.is_read ? `<button type="button" class="btn btn-ghost btn-sm mark-read-btn" data-id="${n.id}">Mark Read</button>` : `<span class="small-text muted">Read</span>`}
+            </div>`
+      )
+      .join("")}
+        </div>` : `<p class="small-text muted">No notifications.</p>`}
+    </div>
   `;
+
+  const isOrderCancellable = (o) =>
+    ["created_simulated", "confirmed_simulated"].includes(o.order_status) &&
+    (o.buyer_id === u.id || hasRole("admin"));
+
+  const renderOrderAndPaymentContainers = () => {
+    const ordersBody = document.getElementById("simulated-orders-body");
+    const paymentsBody = document.getElementById("hybrid-payment-records-body");
+    if (!ordersBody || !paymentsBody) return;
+
+    if (!orders.length) {
+      ordersBody.innerHTML = `<p class="small-text muted">No orders recorded yet.</p>`;
+      paymentsBody.innerHTML = `<p class="small-text muted">No hybrid payment records yet.</p>`;
+      return;
+    }
+
+    ordersBody.innerHTML = `
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Order</th><th>Type</th><th>Total</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            ${orders
+              .map(
+                (o) => `
+              <tr>
+                <td>#${o.id} • ${esc(o.item_summary)}</td>
+                <td>${esc(o.order_type)}</td>
+                <td class="tabular">${formatINR(o.total_amount)}</td>
+                <td>${renderStatusBadge(o.order_status)}</td>
+                <td>${
+                  isOrderCancellable(o)
+                    ? `<button type="button" class="btn btn-danger btn-sm cancel-order-btn" data-order-id="${o.id}">Cancel Order</button>`
+                    : `<span class="small-text muted">—</span>`
+                }</td>
+              </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div>`;
+
+    const paymentRows = orders.filter((o) => o.payment_record);
+    if (!paymentRows.length) {
+      paymentsBody.innerHTML = `<p class="small-text muted">No hybrid payment records yet.</p>`;
+    } else {
+      paymentsBody.innerHTML = `
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Simulated Ref</th><th>Order</th><th>Payment</th><th>Order Status</th><th>Action</th></tr></thead>
+            <tbody>
+              ${paymentRows
+                .map((o) => {
+                  const p = o.payment_record;
+                  const followUp =
+                    o.order_status === "cancelled"
+                      ? p.status === "simulated_paid"
+                        ? `<div class="small-text muted" style="margin-top:4px;">Manual refund follow-up required (auto-refund unsupported)</div>`
+                        : `<div class="small-text muted" style="margin-top:4px;">No charge settled</div>`
+                      : "";
+                  return `
+                  <tr>
+                    <td class="mono-tag">${esc(p.simulated_ref)}<div class="small-text muted">${esc(p.method)}</div></td>
+                    <td>#${o.id}<div class="tabular small-text">${formatINR(p.amount)}</div></td>
+                    <td>${renderStatusBadge(p.status)}${followUp}</td>
+                    <td>${renderStatusBadge(o.order_status)}</td>
+                    <td>${
+                      isOrderCancellable(o)
+                        ? `<button type="button" class="btn btn-danger btn-sm cancel-order-btn" data-order-id="${o.id}">Cancel Order</button>`
+                        : `<span class="small-text muted">—</span>`
+                    }</td>
+                  </tr>`;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    document.querySelectorAll(".cancel-order-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const orderId = Number(btn.dataset.orderId);
+        const ord = orders.find((x) => x.id === orderId);
+        if (!ord || !isOrderCancellable(ord)) return;
+        const payStatus = ord.payment_record ? ord.payment_record.status : "none";
+        openModal(
+          `Cancel Order #${ord.id}`,
+          `
+            <div class="stack">
+              <div class="alert alert-danger small-text">
+                <strong>Warning:</strong> Cancelling this order is permanent and cannot be undone.
+                ${payStatus === "simulated_paid" ? " Automatic refund is not supported; the payment will remain marked 'simulated_paid' for manual follow-up." : ""}
+              </div>
+              <div class="small-text">
+                <div><strong>Order:</strong> #${ord.id} • ${esc(ord.item_summary)}</div>
+                <div><strong>Total:</strong> ${formatINR(ord.total_amount)}</div>
+                <div><strong>Order Status:</strong> ${esc(ord.order_status)}</div>
+                <div><strong>Payment Status:</strong> ${esc(payStatus)}</div>
+              </div>
+              <form id="cancel-order-form" class="form-grid">
+                <div class="field full">
+                  <label for="cancel-reason">Cancellation Reason (optional)</label>
+                  <input id="cancel-reason" name="reason" maxlength="400" placeholder="e.g. Changed mind / ordered by mistake" />
+                </div>
+                <div id="cancel-order-err" class="alert alert-danger small-text full hidden" role="alert"></div>
+                <div class="field full flex-row" style="justify-content:flex-end;">
+                  <button type="button" id="cancel-modal-dismiss" class="btn btn-secondary btn-sm">Keep Order</button>
+                  <button type="submit" class="btn btn-danger btn-sm">Confirm Cancel Order</button>
+                </div>
+              </form>
+            </div>
+          `,
+          (m) => {
+            m.querySelector("#cancel-modal-dismiss")?.addEventListener("click", closeModal);
+            const form = m.querySelector("#cancel-order-form");
+            const errEl = m.querySelector("#cancel-order-err");
+            form.addEventListener("submit", (e) => {
+              e.preventDefault();
+              errEl.classList.add("hidden");
+              withSubmitLock(form, async () => {
+                const fd = new FormData(form);
+                try {
+                  const res = await apiRequest(`/api/orders/${ord.id}/cancel`, {
+                    method: "POST",
+                    body: { reason: fd.get("reason") || null },
+                  });
+                  const fresh = await apiRequest("/api/orders");
+                  orders = fresh.orders || [];
+                  renderOrderAndPaymentContainers();
+                  closeModal();
+                  showToast(res.refund_notice || `Order #${ord.id} cancelled.`, "info");
+                } catch (err) {
+                  errEl.textContent = err.message;
+                  errEl.classList.remove("hidden");
+                  showToast(err.message, "error");
+                }
+              });
+            });
+          }
+        );
+      });
+    });
+  };
+
+  renderOrderAndPaymentContainers();
 
   document.getElementById("btn-logout").addEventListener("click", async () => {
     try {

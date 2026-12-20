@@ -1,0 +1,246 @@
+.ghost-complete {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border-radius: var(--radius-lg, 12px);
+  background: var(--bg-elevated, #17171c);
+  color: var(--text, #f5f5f7);
+  overflow: hidden;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.ghost-complete:focus-within {
+  border-color: var(--accent, #ff5a00);
+  box-shadow: 0 0 0 2px rgba(255, 90, 0, 0.18);
+}
+
+.ghost-complete__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 12px;
+  color: var(--muted, #a1a1aa);
+}
+
+.ghost-complete__recipient {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ghost-complete__recipient strong {
+  color: var(--text, #f5f5f7);
+  font-weight: 600;
+}
+
+.ghost-complete__ctx {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 90, 0, 0.14);
+  color: #ffb088;
+  flex-shrink: 0;
+}
+
+.ghost-complete__stage {
+  position: relative;
+  min-height: 92px;
+  padding: 12px;
+}
+
+.ghost-complete__mirror,
+.ghost-complete__textarea {
+  width: 100%;
+  min-height: 68px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  letter-spacing: inherit;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  box-sizing: border-box;
+}
+
+.ghost-complete__mirror {
+  position: absolute;
+  inset: 12px;
+  width: calc(100% - 24px);
+  pointer-events: none;
+  color: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+
+.ghost-complete__typed {
+  color: transparent;
+}
+
+.ghost-complete__ghost {
+  color: rgba(255, 255, 255, 0.36);
+}
+
+.ghost-complete__textarea {
+  position: relative;
+  z-index: 1;
+  resize: vertical;
+  color: var(--text, #f5f5f7);
+  outline: none;
+  caret-color: var(--accent, #ff5a00);
+}
+
+.ghost-complete__textarea::placeholder {
+  color: var(--muted, #8e8e98);
+}
+
+.ghost-complete__textarea:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.ghost-complete__suggestion-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  background: rgba(255, 90, 0, 0.05);
+  font-size: 12px;
+}
+
+.ghost-complete__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted, #a1a1aa);
+}
+
+.ghost-complete__hint kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 11px;
+  color: var(--text, #f5f5f7);
+}
+
+.ghost-complete__chip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ghost-complete__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text, #f5f5f7);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.ghost-complete__chip:hover:not(:disabled) {
+  border-color: var(--accent, #ff5a00);
+  background: rgba(255, 90, 0, 0.14);
+}
+
+.ghost-complete__chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ghost-complete__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.ghost-complete__attach {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.ghost-complete__file-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text, #f5f5f7);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ghost-complete__file-btn:hover {
+  border-color: var(--accent, #ff5a00);
+}
+
+.ghost-complete__file-name {
+  font-size: 12px;
+  color: var(--muted, #a1a1aa);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ghost-complete__send-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.ghost-complete__shortcut {
+  font-size: 11px;
+  color: var(--muted, #8e8e98);
+}
+
+.ghost-complete__error {
+  padding: 8px 12px;
+  border-top: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fecaca;
+  font-size: 12.5px;
+}
+
+@media (max-width: 640px) {
+  .ghost-complete__shortcut {
+    display: none;
+  }
+  .ghost-complete__footer {
+    padding: 8px 10px;
+  }
+}

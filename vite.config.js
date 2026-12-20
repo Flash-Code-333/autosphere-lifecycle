@@ -18,6 +18,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         assetFileNames: "app.[ext]",
+        inlineDynamicImports: true,
       },
     },
   },

@@ -85,7 +85,7 @@ export async function renderReverseAuction(container) {
       `
       <form id="new-req-form" class="form-grid">
         <div class="field full">
-          <label>Auto-fill from My Garage (optional)</label>
+          <label for="ra-gv-pick">Auto-fill from My Garage (optional)</label>
           <select id="ra-gv-pick" name="garage_vehicle_id">
             <option value="">-- Enter manually --</option>
             ${garageVehicles
@@ -98,38 +98,223 @@ export async function renderReverseAuction(container) {
         </div>
         <input type="hidden" id="ra-cat" name="vehicle_category" value="bike"/>
         <div class="field"><label>Category</label><input value="Motorcycle (2-Wheeler)" disabled/></div>
-        <div class="field"><label>Year</label><input id="ra-year" name="year" type="number" min="1980" max="2027" value="${esc(prefill.year || "2024")}" required/></div>
-        <div class="field"><label>Make</label><input id="ra-make" name="make" value="${esc(prefill.make || "")}" required placeholder="e.g. KTM, Royal Enfield"/></div>
-        <div class="field"><label>Model</label><input id="ra-model" name="model" value="${esc(prefill.model || "")}" required placeholder="e.g. 390 Duke, Classic 350"/></div>
-        <div class="field"><label>Part Name</label><input name="part_name" value="${esc(prefill.part_name || "")}" required placeholder="e.g. Front Brake Pad Set"/></div>
-        <div class="field"><label>Part Category</label><input name="part_category" required value="Brakes"/></div>
-        <div class="field"><label>OEM Number (optional)</label><input name="oem_number" value="${esc(prefill.oem_number || "")}"/></div>
-        <div class="field"><label>Condition Preference</label><select name="condition_pref"><option value="any">Any</option><option value="new_oem">New OEM</option><option value="new_aftermarket">New Aftermarket</option><option value="refurbished">Refurbished</option><option value="used">Used</option></select></div>
-        <div class="field"><label>Quantity</label><input name="quantity" type="number" min="1" value="1" required/></div>
-        <div class="field"><label>Max Budget (₹, optional)</label><input name="budget_max" type="number" min="100"/></div>
-        <div class="field"><label>Location</label><input name="location" required value="${esc(state.user.city || "Pune")}"/></div>
-        <div class="field"><label>Expiry (hours)</label><input name="expires_in_hours" type="number" min="1" max="720" value="72"/></div>
-        <div class="field full"><label>Notes</label><textarea name="notes" placeholder="Specify brand preference, OEM code, or urgent delivery needs"></textarea></div>
+        <div class="field"><label for="ra-year">Year</label><input id="ra-year" name="year" type="number" min="1980" max="2027" value="${esc(prefill.year || "2024")}" required/></div>
+        <div class="field">
+          <label for="ra-make">Make</label>
+          <select id="ra-make" name="make" required disabled>
+            <option value="">Loading makes...</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ra-model">Model</label>
+          <select id="ra-model" name="model" required disabled>
+            <option value="">Select model</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ra-part-category">Part Category</label>
+          <select id="ra-part-category" name="part_category" required disabled>
+            <option value="">Loading categories...</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ra-part-name">Part Name</label>
+          <select id="ra-part-name" name="part_name" required disabled>
+            <option value="">Select part name</option>
+          </select>
+        </div>
+        <div class="field"><label for="ra-oem">OEM Number (optional)</label><input id="ra-oem" name="oem_number" value="${esc(prefill.oem_number || "")}"/></div>
+        <div class="field"><label for="ra-cond">Condition Preference</label><select id="ra-cond" name="condition_pref"><option value="any">Any</option><option value="new_oem">New OEM</option><option value="new_aftermarket">New Aftermarket</option><option value="refurbished">Refurbished</option><option value="used">Used</option></select></div>
+        <div class="field"><label for="ra-qty">Quantity</label><input id="ra-qty" name="quantity" type="number" min="1" value="1" required/></div>
+        <div class="field"><label for="ra-budget">Max Budget (₹, optional)</label><input id="ra-budget" name="budget_max" type="number" min="100"/></div>
+        <div class="field"><label for="ra-loc">Location</label><input id="ra-loc" name="location" required value="${esc(state.user.city || "Pune")}"/></div>
+        <div class="field"><label for="ra-exp">Expiry (hours)</label><input id="ra-exp" name="expires_in_hours" type="number" min="1" max="720" value="72"/></div>
+        <div class="field full"><label for="ra-notes">Notes</label><textarea id="ra-notes" name="notes" placeholder="Specify brand preference, OEM code, or urgent delivery needs"></textarea></div>
+        <div id="ra-form-error" class="alert alert-danger small-text full hidden" role="alert"></div>
         <div class="field full"><button type="submit" class="btn btn-primary">Post Part Request</button></div>
       </form>
       `,
       (m) => {
         const gvPick = m.querySelector("#ra-gv-pick");
+        const makeSel = m.querySelector("#ra-make");
+        const modelSel = m.querySelector("#ra-model");
+        const catSel = m.querySelector("#ra-part-category");
+        const partSel = m.querySelector("#ra-part-name");
+        const errBox = m.querySelector("#ra-form-error");
+
+        const modelsByMake = new Map();
+        const partsByCategory = new Map();
+
+        const addModel = (make, model) => {
+          const mk = (make || "").trim();
+          const md = (model || "").trim();
+          if (!mk || !md) return;
+          if (!modelsByMake.has(mk)) modelsByMake.set(mk, new Set());
+          modelsByMake.get(mk).add(md);
+        };
+
+        const addPart = (category, partName) => {
+          const cat = (category || "").trim();
+          const pn = (partName || "").trim();
+          if (!cat || !pn) return;
+          if (!partsByCategory.has(cat)) partsByCategory.set(cat, new Set());
+          partsByCategory.get(cat).add(pn);
+        };
+
+        const populateModels = (selectedMake, targetModel = "") => {
+          const mk = (selectedMake || "").trim();
+          if (!mk) {
+            modelSel.innerHTML = `<option value="">Select model</option>`;
+            modelSel.value = "";
+            modelSel.disabled = true;
+            return;
+          }
+          const set = modelsByMake.get(mk) || new Set();
+          const list = Array.from(set).sort((a, b) => a.localeCompare(b));
+          if (targetModel && !list.some((x) => x.toLowerCase() === targetModel.toLowerCase())) {
+            list.unshift(targetModel);
+          }
+          modelSel.innerHTML = [
+            `<option value="">Select model</option>`,
+            ...list.map((md) => `<option value="${esc(md)}">${esc(md)}</option>`),
+          ].join("");
+          const matched = list.find((x) => x.toLowerCase() === (targetModel || "").toLowerCase());
+          modelSel.value = matched || "";
+          modelSel.disabled = false;
+        };
+
+        const populateParts = (selectedCat, targetPart = "") => {
+          const cat = (selectedCat || "").trim();
+          if (!cat) {
+            partSel.innerHTML = `<option value="">Select part name</option>`;
+            partSel.value = "";
+            partSel.disabled = true;
+            return;
+          }
+          const set = partsByCategory.get(cat) || new Set();
+          const list = Array.from(set).sort((a, b) => a.localeCompare(b));
+          if (targetPart && !list.some((x) => x.toLowerCase() === targetPart.toLowerCase())) {
+            list.unshift(targetPart);
+          }
+          partSel.innerHTML = [
+            `<option value="">Select part name</option>`,
+            ...list.map((pn) => `<option value="${esc(pn)}">${esc(pn)}</option>`),
+          ].join("");
+          const matched = list.find((x) => x.toLowerCase() === (targetPart || "").toLowerCase());
+          partSel.value = matched || "";
+          partSel.disabled = false;
+        };
+
         const applySelectedGarage = () => {
           const opt = gvPick.selectedOptions[0];
           if (opt && opt.value) {
             m.querySelector("#ra-cat").value = opt.dataset.cat;
-            m.querySelector("#ra-make").value = opt.dataset.make;
-            m.querySelector("#ra-model").value = opt.dataset.model;
             m.querySelector("#ra-year").value = opt.dataset.year;
+            const gMake = opt.dataset.make || "";
+            const gModel = opt.dataset.model || "";
+            addModel(gMake, gModel);
+            const matchedMake = Array.from(modelsByMake.keys()).find((k) => k.toLowerCase() === gMake.toLowerCase()) || gMake;
+            if (matchedMake && !Array.from(makeSel.options).some((o) => o.value === matchedMake)) {
+              const extra = document.createElement("option");
+              extra.value = matchedMake;
+              extra.textContent = matchedMake;
+              makeSel.appendChild(extra);
+            }
+            makeSel.value = matchedMake;
+            populateModels(matchedMake, gModel);
           }
         };
+
+        makeSel.addEventListener("change", () => {
+          populateModels(makeSel.value, "");
+        });
+
+        catSel.addEventListener("change", () => {
+          populateParts(catSel.value, "");
+        });
+
         gvPick.addEventListener("change", applySelectedGarage);
-        if (gvPick.value) applySelectedGarage();
+
+        // Load master catalog data for Make -> Model and Part Category -> Part Name
+        Promise.all([
+          apiRequest("/api/catalog/motorcycles").catch(() => ({ motorcycles: [] })),
+          apiRequest("/api/catalog/part-categories").catch(() => ({ categories: [] })),
+          apiRequest("/api/catalog/parts").catch(() => ({ parts: [] })),
+        ])
+          .then(([motoRes, catRes, partsRes]) => {
+            (motoRes.motorcycles || []).forEach((item) => {
+              addModel(item.brand_name, item.model_name);
+            });
+            garageVehicles
+              .filter((gv) => gv.vehicle.category === "bike")
+              .forEach((gv) => addModel(gv.vehicle.make, gv.vehicle.model));
+            if (prefill.make && prefill.model) {
+              addModel(prefill.make, prefill.model);
+            }
+
+            const makes = Array.from(modelsByMake.keys()).sort((a, b) => a.localeCompare(b));
+            makeSel.innerHTML = [
+              `<option value="">Select make</option>`,
+              ...makes.map((mk) => `<option value="${esc(mk)}">${esc(mk)}</option>`),
+            ].join("");
+            makeSel.disabled = false;
+
+            (catRes.categories || []).forEach((c) => {
+              if (c.name && !partsByCategory.has(c.name)) {
+                partsByCategory.set(c.name, new Set());
+              }
+            });
+            (partsRes.parts || []).forEach((p) => {
+              addPart(p.category_name, p.part_name);
+            });
+            if (prefill.part_name) {
+              const targetCat = prefill.part_category || (partsRes.parts || []).find((p) => (p.part_name || "").toLowerCase() === prefill.part_name.toLowerCase())?.category_name || "Brakes";
+              addPart(targetCat, prefill.part_name);
+              prefill._resolvedCategory = targetCat;
+            }
+
+            const categories = Array.from(partsByCategory.keys()).sort((a, b) => a.localeCompare(b));
+            catSel.innerHTML = [
+              `<option value="">Select part category</option>`,
+              ...categories.map((ct) => `<option value="${esc(ct)}">${esc(ct)}</option>`),
+            ].join("");
+            catSel.disabled = false;
+
+            if (gvPick.value) {
+              applySelectedGarage();
+            } else if (prefill.make) {
+              const matchedMake = makes.find((k) => k.toLowerCase() === prefill.make.toLowerCase()) || prefill.make;
+              makeSel.value = matchedMake;
+              populateModels(matchedMake, prefill.model || "");
+            } else {
+              populateModels("", "");
+            }
+
+            const initCat = prefill._resolvedCategory || prefill.part_category || "";
+            if (initCat) {
+              const matchedCat = categories.find((c) => c.toLowerCase() === initCat.toLowerCase()) || initCat;
+              catSel.value = matchedCat;
+              populateParts(matchedCat, prefill.part_name || "");
+            } else {
+              populateParts("", "");
+            }
+          })
+          .catch(() => {
+            errBox.textContent = "Failed to load catalog dropdown options. Please close and try again.";
+            errBox.classList.remove("hidden");
+            makeSel.disabled = false;
+            catSel.disabled = false;
+          });
 
         const form = m.querySelector("#new-req-form");
         form.addEventListener("submit", (e) => {
           e.preventDefault();
+          errBox.classList.add("hidden");
+          if (!makeSel.value || !modelSel.value || !catSel.value || !partSel.value) {
+            errBox.textContent = "Please select Make, Model, Part Category, and Part Name.";
+            errBox.classList.remove("hidden");
+            return;
+          }
           withSubmitLock(form, async () => {
             const fd = new FormData(form);
             try {
@@ -157,6 +342,8 @@ export async function renderReverseAuction(container) {
               showToast("Reverse auction request posted!", "success");
               loadRequests();
             } catch (err) {
+              errBox.textContent = err.message;
+              errBox.classList.remove("hidden");
               showToast(err.message, "error");
             }
           });
