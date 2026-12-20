@@ -32,11 +32,37 @@ function getWatermarkWord(vehicle) {
   return firstToken || "MOTO";
 }
 
-function orderHeroBikes(bikes) {
+const FEATURED_SPECS = [
+  { make: "ktm", model: "390 duke" },
+  { make: "royal enfield", model: "classic 350" },
+  { make: "triumph", model: "street triple 765" },
+  { make: "yamaha", model: "yzf-r15m" },
+];
+
+function pickFeaturedFour(bikes) {
   if (!bikes.length) return [];
-  const ktm = bikes.find((b) => String(b.vehicle.make).toLowerCase().includes("ktm"));
-  const rest = bikes.filter((b) => !ktm || b.id !== ktm.id);
-  return (ktm ? [ktm, ...rest] : rest).slice(0, 4);
+  const chosen = [];
+  const usedIds = new Set();
+  for (const spec of FEATURED_SPECS) {
+    const match = bikes.find((b) => {
+      if (usedIds.has(b.id)) return false;
+      const mk = String(b.vehicle.make || "").toLowerCase();
+      const md = String(b.vehicle.model || "").toLowerCase();
+      return mk.includes(spec.make) && md.includes(spec.model);
+    });
+    if (match) {
+      chosen.push(match);
+      usedIds.add(match.id);
+    }
+  }
+  for (const b of bikes) {
+    if (chosen.length >= 4) break;
+    if (!usedIds.has(b.id)) {
+      chosen.push(b);
+      usedIds.add(b.id);
+    }
+  }
+  return chosen.slice(0, 4);
 }
 
 export async function renderHome(container) {
@@ -91,7 +117,7 @@ export async function renderHome(container) {
         </div>
         <div class="arch-title-block">
           <h2 id="lineup-title">Motor <span>&amp;</span> Lineup</h2>
-          <p>Top 5 flagship motorcycles across naked streetfighters, supersports, and classic cruisers. Select up to 3 bikes to compare side-by-side.</p>
+          <p>Four featured motorcycles from the live catalog — KTM 390 Duke, Royal Enfield Classic 350, Triumph Street Triple 765, and Yamaha YZF-R15M.</p>
         </div>
         <a href="/bikes" data-link class="btn btn-secondary btn-sm">All Bikes →</a>
       </div>
@@ -267,17 +293,12 @@ export async function renderHome(container) {
     activeHeroIdx = (idx + heroPool.length) % heroPool.length;
     const item = heroPool[activeHeroIdx];
     const v = item.vehicle;
-    const isHeroDuke390 =
-      String(v.make || "").toLowerCase().includes("ktm") &&
-      String(v.model || "").toLowerCase().includes("390 duke");
-    const thumb = isHeroDuke390
-      ? "/static/images/hero/ktm-duke-390-hero.png"
-      : item.gallery?.[0]?.url;
+    const thumb = item.gallery?.[0]?.url;
 
     heroKicker.textContent = v.make.toUpperCase();
     heroBgWord.textContent = getWatermarkWord(v);
     heroBikeStage.innerHTML = thumb
-      ? `<img src="${esc(thumb)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" style="object-fit:contain;width:100%;height:100%;background:transparent;" />`
+      ? `<img src="${esc(thumb)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" fetchpriority="high" decoding="async" style="object-fit:contain;width:100%;height:100%;background:transparent;" />`
       : vehiclePlaceholderSvg();
     heroBikeStage.classList.add("is-3d");
     heroBikeStage.style.setProperty("--hero-rotate-y", "0deg");
@@ -382,30 +403,34 @@ export async function renderHome(container) {
   document.getElementById("hero-prev-btn")?.addEventListener("click", () => renderHeroBike(activeHeroIdx - 1));
   document.getElementById("hero-next-btn")?.addEventListener("click", () => renderHeroBike(activeHeroIdx + 1));
 
-  const LINEUP_LIMIT = 5;
+  const LINEUP_LIMIT = 4;
 
   const applyBikeFilters = () => {
     const isFiltering = Boolean(searchTerm.trim() || activeChip !== "all");
     clearBtn.hidden = !isFiltering;
 
     const q = searchTerm.trim().toLowerCase();
-    const matches = allBikes.filter((item) => {
-      const v = item.vehicle;
-      if (activeChip === "ppi" && !item.approved_inspection) return false;
-      if (activeChip === "under_250k" && Number(item.asking_price) > 250000) return false;
-      if (q) {
-        const hay = `${v.year} ${v.make} ${v.model} ${v.variant || ""} ${v.city || ""} ${v.engine_spec || ""} ${item.seller?.display_name || ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
+    const matches = isFiltering
+      ? allBikes.filter((item) => {
+          const v = item.vehicle;
+          if (activeChip === "ppi" && !item.approved_inspection) return false;
+          if (activeChip === "under_250k" && Number(item.asking_price) > 250000) return false;
+          if (q) {
+            const hay = `${v.year} ${v.make} ${v.model} ${v.variant || ""} ${v.city || ""} ${v.engine_spec || ""} ${item.seller?.display_name || ""}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        })
+      : pickFeaturedFour(allBikes);
 
     const topMatches = matches.slice(0, LINEUP_LIMIT);
 
     if (lineupCount) {
-      lineupCount.textContent = matches.length > LINEUP_LIMIT
-        ? `Top ${topMatches.length} of ${matches.length} motorcycles`
-        : `${topMatches.length} motorcycle${topMatches.length === 1 ? "" : "s"}`;
+      lineupCount.textContent = isFiltering
+        ? (matches.length > LINEUP_LIMIT
+          ? `Top ${topMatches.length} of ${matches.length} motorcycles`
+          : `${topMatches.length} motorcycle${topMatches.length === 1 ? "" : "s"}`)
+        : `4 featured of ${allBikes.length} motorcycles`;
     }
 
     if (!topMatches.length) {
@@ -512,11 +537,11 @@ export async function renderHome(container) {
               <tr>
                 <th class="cmp-metric-col">Metric</th>
                 <th class="compare-bike-head">
-                  <div class="compare-bike-photo">${b1.gallery?.[0]?.url ? `<img src="${esc(b1.gallery[0].url)}" alt="${esc(b1.vehicle.model)}" />` : vehiclePlaceholderSvg()}</div>
+                  <div class="compare-bike-photo">${b1.gallery?.[0]?.url ? `<img src="${esc(b1.gallery[0].url)}" alt="${esc(b1.vehicle.model)}" loading="lazy" decoding="async" />` : vehiclePlaceholderSvg()}</div>
                   <strong>${esc(b1.vehicle.make)} ${esc(b1.vehicle.model)}</strong>
                 </th>
                 <th class="compare-bike-head">
-                  <div class="compare-bike-photo">${b2.gallery?.[0]?.url ? `<img src="${esc(b2.gallery[0].url)}" alt="${esc(b2.vehicle.model)}" />` : vehiclePlaceholderSvg()}</div>
+                  <div class="compare-bike-photo">${b2.gallery?.[0]?.url ? `<img src="${esc(b2.gallery[0].url)}" alt="${esc(b2.vehicle.model)}" loading="lazy" decoding="async" />` : vehiclePlaceholderSvg()}</div>
                   <strong>${esc(b2.vehicle.make)} ${esc(b2.vehicle.model)}</strong>
                 </th>
               </tr>
@@ -587,7 +612,7 @@ export async function renderHome(container) {
       return;
     }
 
-    heroPool = orderHeroBikes(allBikes);
+    heroPool = pickFeaturedFour(allBikes);
     heroStepList.innerHTML = heroPool
       .map(
         (item, idx) => `

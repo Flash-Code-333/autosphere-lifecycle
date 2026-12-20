@@ -15,34 +15,73 @@ export const state = {
   },
 };
 
+const PUBLIC_GET_CACHE_TTL_MS = 30_000;
+const _publicGetCache = new Map();
+const _inFlightGets = new Map();
+
+function isCacheablePublicGet(path, method) {
+  if (method !== "GET") return false;
+  return (
+    path.startsWith("/api/catalog/") ||
+    path.startsWith("/api/bikes/") ||
+    path === "/api/listings" ||
+    path.startsWith("/api/listings?") ||
+    /^\/api\/listings\/\d+$/.test(path)
+  );
+}
+
 export async function apiRequest(path, options = {}) {
   const opts = {
     credentials: "same-origin",
     headers: {},
     ...options,
   };
+  const method = String(opts.method || "GET").toUpperCase();
+  const cacheable = isCacheablePublicGet(path, method);
+
+  if (cacheable) {
+    const cached = _publicGetCache.get(path);
+    if (cached && Date.now() - cached.ts < PUBLIC_GET_CACHE_TTL_MS) {
+      return cached.data;
+    }
+    const inflight = _inFlightGets.get(path);
+    if (inflight) return inflight;
+  }
+
   if (opts.body && !(opts.body instanceof FormData)) {
     opts.headers["Content-Type"] = "application/json";
     if (typeof opts.body !== "string") {
       opts.body = JSON.stringify(opts.body);
     }
   }
-  const resp = await fetch(path, opts);
-  const contentType = resp.headers.get("content-type") || "";
-  let data = null;
-  if (contentType.includes("application/json")) {
-    data = await resp.json();
-  } else if (!resp.ok) {
-    data = { detail: await resp.text() };
+
+  const exec = (async () => {
+    const resp = await fetch(path, opts);
+    const contentType = resp.headers.get("content-type") || "";
+    let data = null;
+    if (contentType.includes("application/json")) {
+      data = await resp.json();
+    } else if (!resp.ok) {
+      data = { detail: await resp.text() };
+    }
+    if (!resp.ok) {
+      const errMsg = formatApiError(data, resp.status);
+      const err = new Error(errMsg);
+      err.status = resp.status;
+      err.data = data;
+      throw err;
+    }
+    if (cacheable) {
+      _publicGetCache.set(path, { ts: Date.now(), data });
+    }
+    return data;
+  })();
+
+  if (cacheable) {
+    _inFlightGets.set(path, exec);
+    exec.finally(() => _inFlightGets.delete(path));
   }
-  if (!resp.ok) {
-    const errMsg = formatApiError(data, resp.status);
-    const err = new Error(errMsg);
-    err.status = resp.status;
-    err.data = data;
-    throw err;
-  }
-  return data;
+  return exec;
 }
 
 function formatApiError(data, status) {

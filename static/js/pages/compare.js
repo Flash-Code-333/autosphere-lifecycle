@@ -93,7 +93,8 @@ export async function renderBikeCompare(container) {
     return;
   }
 
-  // Parse ?ids=8,11 from URL if present, otherwise read persistent compare selection, or auto-pick first 2 bikes
+  // Only pre-select motorcycles when explicitly passed via ?ids=.
+  // Otherwise open cleanly with no default motorcycles selected.
   const qs = new URLSearchParams(window.location.search);
   const qsIds = (qs.get("ids") || "")
     .split(",")
@@ -103,17 +104,7 @@ export async function renderBikeCompare(container) {
   if (qsIds.length) {
     setCompareIds(qsIds);
   } else {
-    const stored = getCompareIds().filter((id) => allBikes.some((b) => b.id === id));
-    if (stored.length >= 2) {
-      setCompareIds(stored);
-    } else if (allBikes.length >= 2) {
-      const defaults = stored.length === 1
-        ? [stored[0], allBikes.find((b) => b.id !== stored[0]).id]
-        : [allBikes[0].id, allBikes[1].id];
-      setCompareIds(defaults);
-    } else if (allBikes.length === 1) {
-      setCompareIds([allBikes[0].id]);
-    }
+    setCompareIds([]);
   }
 
   const renderCompareMatrix = () => {
@@ -267,27 +258,41 @@ export async function renderBikeCompare(container) {
         <div class="compare-slot-bar">
           ${[0, 1, 2]
             .map(
-              (slotIdx) => `
+              (slotIdx) => {
+                const currentVal = Number(slotIds[slotIdx]) || 0;
+                const takenByOther = new Set(
+                  slotIds.map((v, i) => (i === slotIdx ? 0 : Number(v))).filter((v) => v > 0)
+                );
+                return `
             <div class="field">
-              <label for="cmp-slot-${slotIdx}">Motorcycle Slot ${slotIdx + 1}${slotIdx === 2 ? " (Optional)" : ""}</label>
+              <div class="flex-between" style="margin-bottom:4px;">
+                <label for="cmp-slot-${slotIdx}" style="margin:0;">Motorcycle Slot ${slotIdx + 1}${slotIdx === 2 ? " (Optional)" : ""}</label>
+                ${currentVal ? `<button type="button" class="btn btn-ghost btn-sm cmp-slot-clear" data-slot="${slotIdx}" style="padding:2px 6px;font-size:11px;">Clear</button>` : ""}
+              </div>
               <select id="cmp-slot-${slotIdx}" class="cmp-slot-select" data-slot="${slotIdx}">
-                <option value="">— None —</option>
+                <option value="">— Select motorcycle —</option>
                 ${allBikes
                   .map(
                     (b) => `
-                  <option value="${b.id}" ${Number(slotIds[slotIdx]) === b.id ? "selected" : ""}>
-                    ${esc(b.vehicle.year)} ${esc(b.vehicle.make)} ${esc(b.vehicle.model)} (${formatINR(b.asking_price)})
+                  <option value="${b.id}" ${currentVal === b.id ? "selected" : ""} ${takenByOther.has(b.id) ? "disabled" : ""}>
+                    ${esc(b.vehicle.year)} ${esc(b.vehicle.make)} ${esc(b.vehicle.model)} (${formatINR(b.asking_price)})${takenByOther.has(b.id) ? " — already selected" : ""}
                   </option>`
                   )
                   .join("")}
               </select>
-            </div>`
+            </div>`;
+              }
             )
             .join("")}
         </div>
       </div>
 
-      ${comparedBikes.length === 0 ? renderEmptyState("No motorcycles selected", "Choose 2 or 3 motorcycles from the slots above to compare specs side-by-side.") : `
+      ${comparedBikes.length < 2 ? renderEmptyState(
+        comparedBikes.length === 0 ? "Select two motorcycles to compare." : "Select one more motorcycle to compare.",
+        comparedBikes.length === 0
+          ? "Choose two different motorcycles from the dropdowns above to view their side-by-side specification comparison."
+          : "Pick a second motorcycle in another slot to display the full comparison matrix."
+      ) : `
         <div class="compare-matrix-wrap section-block">
           <table class="compare-table">
             <thead>
@@ -297,7 +302,7 @@ export async function renderBikeCompare(container) {
                   .map((b) => {
                     const v = b.vehicle;
                     const thumb = b.gallery?.[0]?.url
-                      ? `<img src="${esc(b.gallery[0].url)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" />`
+                      ? `<img src="${esc(b.gallery[0].url)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" loading="lazy" decoding="async" />`
                       : vehiclePlaceholderSvg();
                     return `
                       <th class="compare-bike-head">
@@ -341,6 +346,21 @@ export async function renderBikeCompare(container) {
 
     root.querySelectorAll(".cmp-slot-select").forEach((sel) => {
       sel.addEventListener("change", () => {
+        const next = [];
+        root.querySelectorAll(".cmp-slot-select").forEach((s) => {
+          const val = Number(s.value);
+          if (val && !next.includes(val)) next.push(val);
+        });
+        setCompareIds(next);
+        renderCompareMatrix();
+      });
+    });
+
+    root.querySelectorAll(".cmp-slot-clear").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.slot);
+        const sel = root.querySelector(`.cmp-slot-select[data-slot="${idx}"]`);
+        if (sel) sel.value = "";
         const next = [];
         root.querySelectorAll(".cmp-slot-select").forEach((s) => {
           const val = Number(s.value);

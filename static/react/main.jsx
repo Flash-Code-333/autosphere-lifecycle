@@ -253,16 +253,17 @@ function isNavActive(href, path, isHome) {
 
 function getRoleLinks() {
   const links = [];
-  if (hasRole("individual_seller", "dealer", "admin")) {
+  const isAdmin = hasRole("admin");
+  if (!isAdmin && hasRole("individual_seller", "dealer")) {
     links.push(["/dashboard/seller", "Seller Workspace"]);
   }
-  if (hasRole("parts_seller", "admin")) {
+  if (!isAdmin && hasRole("parts_seller")) {
     links.push(["/dashboard/parts-seller", "Parts Seller Workspace"]);
   }
   if (hasRole("inspector", "garage_partner", "admin")) {
     links.push(["/dashboard/inspector", "Inspector / Partner"]);
   }
-  if (hasRole("admin")) links.push(["/dashboard/admin", "Admin Dashboard"]);
+  if (isAdmin) links.push(["/dashboard/admin", "Admin Dashboard"]);
   return links;
 }
 

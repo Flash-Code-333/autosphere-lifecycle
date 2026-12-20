@@ -48,7 +48,7 @@ class FrontendAndSmokeTests(unittest.TestCase):
             if asset == "/static/build/app.css":
                 self.assertIn("site-hexagon-bg", res.text)
             if asset == "/static/js/pages/home.js":
-                self.assertIn("LINEUP_LIMIT = 5", res.text)
+                self.assertIn("LINEUP_LIMIT = 4", res.text)
 
         health = client.get("/api/health")
         self.assertEqual(health.status_code, 200)

@@ -66,6 +66,17 @@ def create_app(settings_override: Optional[Settings] = None) -> FastAPI:
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         if request.url.path.startswith("/static/build/") or response.headers.get("content-type", "").startswith("text/html"):
             response.headers.setdefault("Cache-Control", "no-cache, must-revalidate")
+        elif (
+            request.method == "GET"
+            and response.status_code == 200
+            and not request.cookies.get("autosphere_session")
+            and (
+                request.url.path.startswith("/api/catalog/")
+                or request.url.path.startswith("/api/bikes/")
+                or (request.url.path == "/api/listings" or (request.url.path.startswith("/api/listings/") and request.url.path[14:].isdigit()))
+            )
+        ):
+            response.headers.setdefault("Cache-Control", "public, max-age=120, stale-while-revalidate=300")
         if settings.app_env == "production":
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return response
