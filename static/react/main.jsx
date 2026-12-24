@@ -29,6 +29,7 @@ import "../css/pages.css";
 import "../css/react-theme.css";
 import "./components/BorderGlow.css";
 import { attachBorderGlowToElement } from "./components/BorderGlow.jsx";
+import { ChatAssistant } from "./components/ChatAssistant.jsx";
 import { HexagonPattern } from "./components/HexagonPattern.jsx";
 import { unmountReactIn } from "./mount.js";
 
@@ -663,6 +664,8 @@ function App() {
           </div>
         </div>
       </footer>
+
+      <ChatAssistant />
 
       <div id="toast-region" className="toast-region" aria-live="polite" aria-atomic="true" />
       <div

@@ -18,6 +18,7 @@ from app.routers import (
     admin,
     auth,
     catalog,
+    chat,
     communication,
     files,
     garage,
@@ -115,6 +116,7 @@ def create_app(settings_override: Optional[Settings] = None) -> FastAPI:
         }
 
     app.include_router(auth.router)
+    app.include_router(chat.router)
     app.include_router(files.router)
     app.include_router(marketplace.router)
     app.include_router(marketplace.bikes_router)

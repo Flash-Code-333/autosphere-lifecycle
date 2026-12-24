@@ -43,6 +43,10 @@ Supports the complete vehicle lifecycle across **Cars** and **Bikes**:
    Or run `./scripts/run_dev.sh`.
 6. Open `http://127.0.0.1:8000` in your browser (or `http://127.0.0.1:8000/docs` for OpenAPI).
 
+### AI Motorcycle Support Chat
+
+Set `GROQ_API_KEY` in the server environment (or local `.env`) to enable the motorcycle and parts support assistant. `GROQ_MODEL` is optional and defaults to `llama-3.3-70b-versatile`. The key is used only by FastAPI and must not be added to frontend code. Chat messages and a small set of matching approved bike listings and active part records from the configured database are sent to Groq for responses. The assistant cannot guarantee bike diagnosis, physical stock, or part fitment; verify safety-critical advice with a qualified mechanic and current product compatibility with the seller or manufacturer.
+
 ## Running Tests & Model Evaluation
 
 ```bash
