@@ -6,6 +6,8 @@ Supports the complete vehicle lifecycle across **Cars** and **Bikes**:
 
 **Discover → Inspect → Buy → Own → Maintain → Repair → Resell**
 
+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
+
 ## Implemented Modules
 
 - **Vehicle Marketplace (`/cars`, `/bikes`, `/listings/:id`)**: Multi-criteria search & filter, distinct seller verification badges (`identity_verified`, `vehicle_documents_reviewed`, `business_verified`, `authorized_dealer`, etc.), separate seller reputation, listing completeness indicator, seller submission with admin moderation queue, and access-controlled private document storage.
