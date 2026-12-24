@@ -101,6 +101,8 @@ class Settings:
     supabase_project_ref: Optional[str] = None
     supabase_publishable_key: Optional[str] = None
     supabase_anon_key: Optional[str] = None
+    groq_api_key: Optional[str] = None
+    groq_model: str = "llama-3.3-70b-versatile"
     cors_origins: tuple[str, ...] = field(default_factory=tuple)
 
     @property
@@ -149,5 +151,7 @@ def load_settings(database_path_override: Optional[Path] = None, upload_dir_over
         supabase_project_ref=os.environ.get("SUPABASE_PROJECT_REF", "").strip() or None,
         supabase_publishable_key=os.environ.get("SUPABASE_PUBLISHABLE_KEY", "").strip() or None,
         supabase_anon_key=os.environ.get("SUPABASE_ANON_KEY", "").strip() or None,
+        groq_api_key=os.environ.get("GROQ_API_KEY", "").strip() or None,
+        groq_model=os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile").strip() or "llama-3.3-70b-versatile",
         cors_origins=_parse_csv(os.environ.get("CORS_ORIGINS", "")),
     )

@@ -48,6 +48,21 @@ class LoginRequest(BaseModel):
         return v.strip().lower()
 
 
+class ChatMessageRequest(TrimmedModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=2000)
+
+
+class ChatCompletionRequest(BaseModel):
+    messages: List[ChatMessageRequest] = Field(..., min_length=1, max_length=12)
+
+    @model_validator(mode="after")
+    def require_user_message_last(self):
+        if self.messages[-1].role != "user":
+            raise ValueError("The latest chat message must be from the user.")
+        return self
+
+
 class ProfileUpdateRequest(TrimmedModel):
     full_name: str = Field(..., min_length=2, max_length=120)
     phone: Optional[str] = Field(default=None, max_length=30)
