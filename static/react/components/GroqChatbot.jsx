@@ -16,12 +16,36 @@ import "./GroqChatbot.css";
 
 const MAX_CHARS = 4000;
 
-const STARTER_PROMPTS = [
-  "What can I do on AutoSphere Moto?",
-  "How does the 12-section PPI inspection work?",
-  "How do I compare motorcycles side-by-side?",
-  "Explain Confirmed fit vs Possible match in Parts Finder",
-];
+const ASSISTANT_MODES = {
+  autosphere: {
+    label: "AutoSphere",
+    title: "AutoSphere AI",
+    welcomeTitle: "How can I help with your ride?",
+    welcomeSub:
+      "Ask about motorcycles, PPI inspections, My Garage, spare parts fitment, or navigating AutoSphere Moto.",
+    placeholder: "Ask AutoSphere AI... (Enter to send)",
+    starterPrompts: [
+      "What can I do on AutoSphere Moto?",
+      "How does the 12-section PPI inspection work?",
+      "How do I compare motorcycles side-by-side?",
+      "Explain Confirmed fit vs Possible match in Parts Finder",
+    ],
+  },
+  farmprofit: {
+    label: "FarmProfit",
+    title: "FarmProfit · Ask AI",
+    welcomeTitle: "FarmProfit Crop & Profit Advisor",
+    welcomeSub:
+      "Ask about short-term crop price forecasts, market net profit after transport, seasonal trends, or sell-now vs. store decisions.",
+    placeholder: "Ask FarmProfit AI about crops, markets, or profit... (Enter to send)",
+    starterPrompts: [
+      "Compare net profit across two markets after transport & grading costs",
+      "Should I sell my crop now or wait and store it?",
+      "Explain seasonal price trends & fluctuations for orange and cotton",
+      "How does FarmProfit turn price forecasts into selling decisions?",
+    ],
+  },
+};
 
 function formatTime(isoOrDate) {
   try {
@@ -184,6 +208,7 @@ function MarkdownContent({ content }) {
 
 export default function GroqChatbot({ user = null }) {
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState("autosphere");
   const [status, setStatus] = useState({ checked: false, available: null, model: "" });
   const [messages, setMessages] = useState([]);
   const [conversationId, setConversationId] = useState(null);
@@ -192,6 +217,8 @@ export default function GroqChatbot({ user = null }) {
   const [copiedId, setCopiedId] = useState(null);
   const [showHistory, setShowHistory] = useState(false);
   const [sessions, setSessions] = useState([]);
+
+  const activeMode = ASSISTANT_MODES[mode] || ASSISTANT_MODES.autosphere;
 
   const listRef = useRef(null);
   const textareaRef = useRef(null);
@@ -319,6 +346,7 @@ export default function GroqChatbot({ user = null }) {
         body: JSON.stringify({
           conversationId,
           stream: true,
+          mode,
           messages: historyMessages.map((m) => ({ role: m.role, content: m.content })),
         }),
       });
@@ -435,12 +463,18 @@ export default function GroqChatbot({ user = null }) {
     }
   };
 
+  const switchMode = (nextMode) => {
+    if (nextMode === mode) return;
+    setMode(nextMode);
+    startNewChat();
+  };
+
   return (
     <>
       <button
         type="button"
         className="groq-fab"
-        aria-label={open ? "Close AutoSphere AI assistant" : "Open AutoSphere AI assistant"}
+        aria-label={open ? `Close ${activeMode.title}` : `Open ${activeMode.title}`}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
@@ -450,14 +484,14 @@ export default function GroqChatbot({ user = null }) {
       </button>
 
       {open && (
-        <section className="groq-window" role="dialog" aria-label="AutoSphere AI Assistant">
+        <section className="groq-window" role="dialog" aria-label={activeMode.title}>
           <header className="groq-header">
             <div className="groq-header__brand">
               <span className="groq-header__icon" aria-hidden="true">
                 <HugeiconsIcon icon={SparklesIcon} size={17} strokeWidth={2} />
               </span>
               <div>
-                <h2 className="groq-header__title">AutoSphere AI</h2>
+                <h2 className="groq-header__title">{activeMode.title}</h2>
                 <div className="groq-header__status">
                   {status.checked && (
                     <span
@@ -477,6 +511,20 @@ export default function GroqChatbot({ user = null }) {
             </div>
 
             <div className="groq-header__actions">
+              <div className="groq-mode-switch" role="tablist" aria-label="AI Assistant Mode">
+                {Object.entries(ASSISTANT_MODES).map(([key, cfg]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === key}
+                    className={`groq-mode-btn ${mode === key ? "is-active" : ""}`}
+                    onClick={() => switchMode(key)}
+                  >
+                    {cfg.label}
+                  </button>
+                ))}
+              </div>
               {user && (
                 <button
                   type="button"
@@ -548,12 +596,10 @@ export default function GroqChatbot({ user = null }) {
                 <div className="groq-welcome__badge" aria-hidden="true">
                   <HugeiconsIcon icon={SparklesIcon} size={20} strokeWidth={1.9} />
                 </div>
-                <h3 className="groq-welcome__title">How can I help with your ride?</h3>
-                <p className="groq-welcome__sub">
-                  Ask about motorcycles, PPI inspections, My Garage, spare parts fitment, or navigating AutoSphere Moto.
-                </p>
+                <h3 className="groq-welcome__title">{activeMode.welcomeTitle}</h3>
+                <p className="groq-welcome__sub">{activeMode.welcomeSub}</p>
                 <div className="groq-suggestions">
-                  {STARTER_PROMPTS.map((prompt) => (
+                  {activeMode.starterPrompts.map((prompt) => (
                     <button
                       key={prompt}
                       type="button"
@@ -628,8 +674,8 @@ export default function GroqChatbot({ user = null }) {
                 rows={1}
                 maxLength={MAX_CHARS}
                 value={input}
-                placeholder="Ask AutoSphere AI... (Enter to send)"
-                aria-label="Message AutoSphere AI"
+                placeholder={activeMode.placeholder}
+                aria-label={`Message ${activeMode.title}`}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {

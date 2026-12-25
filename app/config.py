@@ -136,7 +136,7 @@ def load_settings(database_path_override: Optional[Path] = None, upload_dir_over
         default_inspection_commission_rate=float(os.environ.get("DEFAULT_INSPECTION_COMMISSION_RATE", "0.15")),
         enable_demo_role_hint=os.environ.get("ENABLE_DEMO_ROLE_HINT", "true").lower() == "true",
         database_url=database_url,
-        supabase_url=os.environ.get("SUPABASE_URL", "").strip() or None,
+        supabase_url=None if database_path_override is not None else (os.environ.get("SUPABASE_URL", "").strip() or None),
         supabase_project_ref=os.environ.get("SUPABASE_PROJECT_REF", "").strip() or None,
         supabase_publishable_key=os.environ.get("SUPABASE_PUBLISHABLE_KEY", "").strip() or None,
         supabase_anon_key=os.environ.get("SUPABASE_ANON_KEY", "").strip() or None,

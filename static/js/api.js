@@ -61,7 +61,20 @@ export async function apiRequest(path, options = {}) {
   }
 
   const runFetch = async () => {
-    const resp = await fetch(path, opts);
+    const controller = new AbortController();
+    const timeoutMs = Number(options.timeoutMs) || 15000;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let resp;
+    try {
+      resp = await fetch(path, { ...opts, signal: opts.signal || controller.signal });
+    } catch (err) {
+      if (err?.name === "AbortError") {
+        throw new Error("Request timed out. Please check your connection and try again.");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
     const contentType = resp.headers.get("content-type") || "";
     let data = null;
     if (contentType.includes("application/json")) {

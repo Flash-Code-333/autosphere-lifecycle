@@ -60,12 +60,13 @@ def chat_completion(
                 user=user,
                 session_id=payload.conversationId,
                 last_user_text=last_user_text,
+                mode=payload.mode,
             ),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
-    reply = call_groq_chat(settings, formatted)
+    reply = call_groq_chat(settings, formatted, mode=payload.mode)
     session_id = payload.conversationId
     if user is not None:
         with db_transaction(settings.database_path) as conn:

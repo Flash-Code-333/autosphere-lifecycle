@@ -6,6 +6,7 @@ import json
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from app.adapters import supabase_rest
 from app.config import Settings
 from app.db import get_connection
 from app.security import get_settings
@@ -24,6 +25,8 @@ def _parse_json(raw: Optional[str], fallback):
 
 @router.get("/brands")
 def list_brands(settings: Settings = Depends(get_settings)):
+    if supabase_rest.is_rest_fallback_enabled(settings):
+        return supabase_rest.list_brands(settings)
     conn = get_connection(settings.database_path)
     try:
         rows = conn.execute(
@@ -49,6 +52,8 @@ def list_motorcycles(
     q: Optional[str] = None,
     settings: Settings = Depends(get_settings),
 ):
+    if supabase_rest.is_rest_fallback_enabled(settings):
+        return supabase_rest.list_motorcycles(settings, brand=brand, category=category, q=q)
     conn = get_connection(settings.database_path)
     try:
         clauses = ["1=1"]
@@ -88,6 +93,11 @@ def list_motorcycles(
 
 @router.get("/motorcycles/{model_id}")
 def get_motorcycle(model_id: int, settings: Settings = Depends(get_settings)):
+    if supabase_rest.is_rest_fallback_enabled(settings):
+        res = supabase_rest.get_motorcycle(settings, model_id)
+        if not res:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Motorcycle model not found.")
+        return res
     conn = get_connection(settings.database_path)
     try:
         row = conn.execute("SELECT * FROM motorcycle_models WHERE id = ?", (model_id,)).fetchone()
@@ -121,6 +131,8 @@ def get_motorcycle(model_id: int, settings: Settings = Depends(get_settings)):
 
 @router.get("/suppliers")
 def list_suppliers(settings: Settings = Depends(get_settings)):
+    if supabase_rest.is_rest_fallback_enabled(settings):
+        return supabase_rest.list_suppliers(settings)
     conn = get_connection(settings.database_path)
     try:
         rows = conn.execute(
@@ -145,6 +157,8 @@ def list_suppliers(settings: Settings = Depends(get_settings)):
 
 @router.get("/part-categories")
 def list_part_categories(settings: Settings = Depends(get_settings)):
+    if supabase_rest.is_rest_fallback_enabled(settings):
+        return supabase_rest.list_part_categories(settings)
     conn = get_connection(settings.database_path)
     try:
         rows = conn.execute(

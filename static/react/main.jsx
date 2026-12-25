@@ -712,9 +712,11 @@ function App() {
       </footer>
 
       <div id="toast-region" className="toast-region" aria-live="polite" aria-atomic="true" />
-      <Suspense fallback={null}>
-        <GroqChatbot user={state.user} />
-      </Suspense>
+      {path !== "/messages" && !path.startsWith("/messages/") && (
+        <Suspense fallback={null}>
+          <GroqChatbot user={state.user} />
+        </Suspense>
+      )}
       <div
         id="modal-root"
         className="modal-backdrop hidden"

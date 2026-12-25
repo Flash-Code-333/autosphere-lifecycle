@@ -419,6 +419,7 @@ class ChatRequest(TrimmedModel):
     conversationId: Optional[str] = Field(default=None, max_length=64)
     messages: list[ChatMessageInput] = Field(..., min_length=1, max_length=30)
     stream: bool = False
+    mode: Literal["autosphere", "farmprofit"] = "autosphere"
 
     @field_validator("messages")
     @classmethod

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 
+from app.adapters import supabase_rest
 from app.config import Settings
 from app.db import db_transaction, get_connection
 from app.schemas import ListingModerationRequest, VehicleListingCreateRequest
@@ -23,6 +24,8 @@ def list_bike_filter_options(settings: Settings = Depends(get_settings)):
     cached = cache_get(cache_key)
     if cached is not None:
         return cached
+    if supabase_rest.is_rest_fallback_enabled(settings):
+        return cache_set(cache_key, supabase_rest.list_bike_filters(settings), ttl_seconds=60.0)
     conn = get_connection(settings.database_path)
     try:
         rows = conn.execute(
@@ -64,6 +67,8 @@ def list_bike_filter_options(settings: Settings = Depends(get_settings)):
 
 @bikes_router.get("/brands")
 def list_bike_brands(settings: Settings = Depends(get_settings)):
+    if supabase_rest.is_rest_fallback_enabled(settings):
+        return supabase_rest.list_bike_brands(settings)
     conn = get_connection(settings.database_path)
     try:
         rows = conn.execute(
@@ -89,6 +94,8 @@ def list_bike_models(
     q: Optional[str] = None,
     settings: Settings = Depends(get_settings),
 ):
+    if supabase_rest.is_rest_fallback_enabled(settings):
+        return supabase_rest.list_bike_models(settings, brand=brand, q=q)
     conn = get_connection(settings.database_path)
     try:
         clauses = ["v.category = 'bike'", "vl.listing_state = 'approved'"]
@@ -139,6 +146,8 @@ def list_bike_compare_options(settings: Settings = Depends(get_settings)):
     cached = cache_get(cache_key)
     if cached is not None:
         return cached
+    if supabase_rest.is_rest_fallback_enabled(settings):
+        return cache_set(cache_key, supabase_rest.list_bike_options(settings), ttl_seconds=60.0)
     conn = get_connection(settings.database_path)
     try:
         rows = conn.execute(
@@ -205,6 +214,8 @@ def browse_listings(
     cached = cache_get(cache_key)
     if cached is not None:
         return cached
+    if supabase_rest.is_rest_fallback_enabled(settings):
+        return cache_set(cache_key, supabase_rest.search_listings(settings, filters), ttl_seconds=60.0)
     conn = get_connection(settings.database_path)
     try:
         result = search_listings(conn, filters)
@@ -236,6 +247,12 @@ def listing_detail(
         cached = cache_get(cache_key)
         if cached is not None:
             return cached
+        if supabase_rest.is_rest_fallback_enabled(settings):
+            detail = supabase_rest.get_listing_detail(settings, listing_id)
+            if not detail:
+                from fastapi import HTTPException
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Listing not found.")
+            return cache_set(cache_key, {"listing": detail}, ttl_seconds=60.0)
         conn = get_connection(settings.database_path)
         try:
             payload = {"listing": get_listing_detail(conn, listing_id, None)}

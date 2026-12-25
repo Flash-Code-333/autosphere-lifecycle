@@ -177,6 +177,29 @@ class ChatbotTests(unittest.TestCase):
         blocked = client.post("/api/chat", json_body={"messages": [{"role": "user", "content": "ping"}]})
         self.assertEqual(blocked.status_code, 429)
 
+    @patch("app.services.chatbot.requests.post")
+    def test_farmprofit_mode_uses_farmprofit_prompt_and_rejects_invalid_mode(self, mock_post: MagicMock) -> None:
+        mock_ok = MagicMock()
+        mock_ok.status_code = 200
+        mock_ok.json.return_value = {"choices": [{"message": {"content": "Compare net profit after transport."}}]}
+        mock_post.return_value = mock_ok
+
+        client = ASGITestClient(self.app)
+        res = client.post(
+            "/api/chat",
+            json_body={"mode": "farmprofit", "messages": [{"role": "user", "content": "Compare markets for orange"}]},
+        )
+        self.assertEqual(res.status_code, 200)
+        sent_messages = mock_post.call_args.kwargs["json"]["messages"]
+        self.assertEqual(sent_messages[0]["role"], "system")
+        self.assertIn("FarmProfit", sent_messages[0]["content"])
+
+        bad = client.post(
+            "/api/chat",
+            json_body={"mode": "unknown", "messages": [{"role": "user", "content": "Hello"}]},
+        )
+        self.assertEqual(bad.status_code, 422)
+
 
 if __name__ == "__main__":
     unittest.main()

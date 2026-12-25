@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from decimal import Decimal
@@ -12,6 +14,8 @@ from pathlib import Path
 from typing import Any, Iterator, Optional, Sequence, Union
 
 from app.config import Settings
+
+logger = logging.getLogger("autosphere.db")
 
 try:
     import psycopg2
@@ -149,8 +153,17 @@ class _PgConnection:
 
     def execute(self, sql: str, params: Sequence[Any] = ()) -> _PgCursor:
         translated, expects_id = _translate_sql_to_postgres(sql)
+        t0 = time.perf_counter()
         cur = self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute(translated, tuple(params) if params else None)
+        try:
+            cur.execute(translated, tuple(params) if params else None)
+        except Exception as exc:
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            logger.error("PostgreSQL query failed (%.1f ms): %s | error=%s", elapsed_ms, translated.split("\n", 1)[0][:120], type(exc).__name__)
+            raise
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        if elapsed_ms >= 250.0:
+            logger.warning("Slow PostgreSQL query (%.1f ms): %s", elapsed_ms, translated.split("\n", 1)[0][:120])
         last_id: Optional[int] = None
         if expects_id:
             rows = cur.fetchall()
@@ -175,11 +188,16 @@ class _PgConnection:
     def close(self) -> None:
         if not self._closed:
             self._closed = True
+            broken = bool(getattr(self._conn, "closed", 0))
+            if not broken:
+                try:
+                    self._conn.rollback()
+                except Exception:
+                    broken = True
             try:
-                self._conn.rollback()
-            except Exception:
-                pass
-            self._pool.putconn(self._conn)
+                self._pool.putconn(self._conn, close=broken)
+            except TypeError:
+                self._pool.putconn(self._conn)
 
 
 def _get_pg_pool(database_url: str) -> Any:
@@ -197,16 +215,40 @@ def _get_pg_pool(database_url: str) -> Any:
                 maxconn=15,
                 dsn=dsn,
                 connect_timeout=10,
+                keepalives=1,
+                keepalives_idle=30,
+                keepalives_interval=10,
+                keepalives_count=5,
             )
             _PG_POOLS[database_url] = pool
+            logger.info("Initialized Supabase PostgreSQL connection pool (maxconn=15, sslmode=require)")
         return pool
+
+
+def _acquire_healthy_pg_conn(pool: Any) -> Any:
+    """Checkout a pooled PostgreSQL connection, replacing stale connections dropped by PgBouncer."""
+    raw_conn = pool.getconn()
+    try:
+        if getattr(raw_conn, "closed", 0):
+            raise RuntimeError("Pooled connection is closed")
+        with raw_conn.cursor() as cur:
+            cur.execute("SELECT 1")
+        raw_conn.rollback()
+        return raw_conn
+    except Exception as exc:
+        logger.warning("Discarding stale PostgreSQL connection (%s) and reconnecting", type(exc).__name__)
+        try:
+            pool.putconn(raw_conn, close=True)
+        except Exception:
+            pass
+        return pool.getconn()
 
 
 def get_connection(target: Union[Path, Settings]) -> Any:
     pg_url = _resolve_pg_url(target)
     if pg_url:
         pool = _get_pg_pool(pg_url)
-        raw_conn = pool.getconn()
+        raw_conn = _acquire_healthy_pg_conn(pool)
         return _PgConnection(pool, raw_conn)
 
     db_path = target.database_path if isinstance(target, Settings) else target
@@ -325,9 +367,13 @@ def get_setting_float(conn: Any, key: str, fallback: float) -> float:
 
 def check_database_health(settings: Settings) -> dict[str, Any]:
     """Verify live database connectivity for readiness/health probes."""
+    t0 = time.perf_counter()
     conn = get_connection(settings)
     try:
         conn.execute("SELECT 1 AS ok").fetchone()
-        return {"connected": True, "backend": "supabase_postgres" if settings.is_postgres else "sqlite"}
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        backend = "supabase_postgres" if settings.is_postgres else "sqlite"
+        logger.info("DB health check ok: backend=%s latency_ms=%.2f", backend, latency_ms)
+        return {"connected": True, "backend": backend, "latency_ms": latency_ms}
     finally:
         conn.close()

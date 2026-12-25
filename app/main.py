@@ -11,6 +11,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.adapters.supabase_rest import is_rest_fallback_enabled
 from app.config import Settings, load_settings
 from app.db import check_database_health, register_database_target, run_migrations
 from app.routers import (
@@ -93,6 +94,7 @@ def create_app(settings_override: Optional[Settings] = None) -> FastAPI:
             "environment": settings.app_env,
             "database": db_status,
             "supabase_configured": bool(settings.supabase_url),
+            "supabase_rest_fallback": is_rest_fallback_enabled(settings),
         }
 
     app.include_router(auth.router)

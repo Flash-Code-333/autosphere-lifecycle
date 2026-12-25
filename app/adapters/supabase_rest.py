@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
+import logging
 import os
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, Optional
 
 from app.config import Settings
+from app.services.cache import cache_get, cache_set
+
+logger = logging.getLogger("autosphere.supabase_rest")
 
 
 def _api_key(settings: Settings) -> Optional[str]:
@@ -45,29 +52,59 @@ def fetch_table(settings: Settings, table: str, params: Optional[dict[str, str]]
     key = _api_key(settings) or ""
     query = urllib.parse.urlencode(params or {"select": "*"}, safe="(),.*:")
     url = f"{base}/rest/v1/{urllib.parse.quote(table)}?{query}"
-    req = urllib.request.Request(
-        url,
-        headers={
-            "apikey": key,
-            "Authorization": f"Bearer {key}",
-            "Accept": "application/json",
-        },
-    )
-    with urllib.request.urlopen(req, timeout=12) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    last_exc: Optional[Exception] = None
+    for attempt in range(2):
+        t0 = time.perf_counter()
+        req = urllib.request.Request(
+            url,
+            headers={
+                "apikey": key,
+                "Authorization": f"Bearer {key}",
+                "Accept": "application/json",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                rows = json.loads(resp.read().decode("utf-8"))
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            logger.debug("Supabase REST GET %s (%d rows, %.1f ms)", table, len(rows), elapsed_ms)
+            return rows
+        except urllib.error.HTTPError as exc:
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            last_exc = exc
+            logger.warning("Supabase REST HTTP %s on %s (%.1f ms, attempt %d)", exc.code, table, elapsed_ms, attempt + 1)
+            if exc.code < 500 or attempt == 1:
+                raise
+        except Exception as exc:
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            last_exc = exc
+            logger.warning("Supabase REST error on %s (%.1f ms, attempt %d): %s", table, elapsed_ms, attempt + 1, type(exc).__name__)
+            if attempt == 1:
+                raise
+        time.sleep(0.15)
+    raise last_exc  # pragma: no cover
+
+
+def _fetch_parallel(settings: Settings, specs: list[tuple[str, Optional[dict[str, str]]]]) -> list[list[dict[str, Any]]]:
+    if len(specs) <= 1:
+        return [fetch_table(settings, t, p) for t, p in specs]
+    with ThreadPoolExecutor(max_workers=min(4, len(specs))) as pool:
+        futures = [pool.submit(fetch_table, settings, t, p) for t, p in specs]
+        return [f.result() for f in futures]
 
 
 def _bike_image_map(settings: Settings) -> dict[tuple[str, str], str]:
     """Map (lower(brand_name), lower(model_name)) -> primary image URL from Supabase."""
-    models = fetch_table(
+    cache_key = f"supa_rest:{settings.supabase_project_ref or 'default'}:bike_image_map"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
+    models, images = _fetch_parallel(
         settings,
-        "motorcycle_models",
-        {"select": "id,brand_name,model_name,main_image"},
-    )
-    images = fetch_table(
-        settings,
-        "motorcycle_images",
-        {"select": "motorcycle_model_id,image_path,is_primary", "is_primary": "eq.1"},
+        [
+            ("motorcycle_models", {"select": "id,brand_name,model_name,main_image"}),
+            ("motorcycle_images", {"select": "motorcycle_model_id,image_path,is_primary", "is_primary": "eq.1"}),
+        ],
     )
     primary_by_id = {
         int(i["motorcycle_model_id"]): i["image_path"]
@@ -79,7 +116,7 @@ def _bike_image_map(settings: Settings) -> dict[tuple[str, str], str]:
         url = primary_by_id.get(int(m["id"])) or m.get("main_image")
         if url:
             mapping[(str(m.get("brand_name", "")).strip().lower(), str(m.get("model_name", "")).strip().lower())] = url
-    return mapping
+    return cache_set(cache_key, mapping, ttl_seconds=60.0)
 
 
 def _resolve_bike_image(img_map: dict[tuple[str, str], str], make: str, model: str) -> Optional[str]:
@@ -356,13 +393,93 @@ def _build_listing_dict(
     }
 
 
-def search_listings(settings: Settings, filters: dict[str, Any]) -> dict[str, Any]:
-    raw_listings = fetch_table(
+def list_bike_filters(settings: Settings) -> dict[str, Any]:
+    cache_key = f"supa_rest:{settings.supabase_project_ref or 'default'}:bikes:filters"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
+    listings, raw_vehicles = _fetch_parallel(
         settings,
-        "vehicle_listings",
-        {"select": "*", "listing_state": "eq.approved", "order": "id.desc"},
+        [
+            ("vehicle_listings", {"select": "id,vehicle_id", "listing_state": "eq.approved"}),
+            ("vehicles", {"select": "id,category,make,city,state", "category": "eq.bike"}),
+        ],
     )
-    vehicles = {int(v["id"]): v for v in fetch_table(settings, "vehicles", {"select": "*"})}
+    vehicles = {int(v["id"]): v for v in raw_vehicles}
+    makes_set: set[str] = set()
+    states_set: set[str] = set()
+    cities_set: set[str] = set()
+    cities_by_state: dict[str, set[str]] = {}
+    for l in listings:
+        v = vehicles.get(int(l["vehicle_id"]))
+        if not v:
+            continue
+        make = str(v.get("make") or "").strip()
+        city = str(v.get("city") or "").strip()
+        st = str(v.get("state") or "").strip()
+        if make:
+            makes_set.add(make)
+        if st:
+            states_set.add(st)
+            cities_by_state.setdefault(st, set())
+        if city:
+            cities_set.add(city)
+            if st:
+                cities_by_state.setdefault(st, set()).add(city)
+    payload = {
+        "makes": sorted(makes_set, key=str.lower),
+        "states": sorted(states_set, key=str.lower),
+        "cities": sorted(cities_set, key=str.lower),
+        "cities_by_state": {k: sorted(v, key=str.lower) for k, v in sorted(cities_by_state.items(), key=lambda kv: kv[0].lower())},
+    }
+    return cache_set(cache_key, payload, ttl_seconds=60.0)
+
+
+def list_bike_options(settings: Settings) -> dict[str, Any]:
+    cache_key = f"supa_rest:{settings.supabase_project_ref or 'default'}:bikes:options"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
+    listings, raw_vehicles = _fetch_parallel(
+        settings,
+        [
+            ("vehicle_listings", {"select": "id,vehicle_id,asking_price,featured,created_at", "listing_state": "eq.approved"}),
+            ("vehicles", {"select": "id,category,year,make,model", "category": "eq.bike"}),
+        ],
+    )
+    vehicles = {int(v["id"]): v for v in raw_vehicles}
+    items = []
+    for l in listings:
+        v = vehicles.get(int(l["vehicle_id"]))
+        if not v:
+            continue
+        items.append(
+            {
+                "id": l["id"],
+                "asking_price": l.get("asking_price"),
+                "year": v.get("year"),
+                "make": v.get("make"),
+                "model": v.get("model"),
+                "_featured": bool(l.get("featured")),
+                "_created_at": l.get("created_at") or "",
+            }
+        )
+    items.sort(key=lambda x: (0 if x["_featured"] else 1, x["_created_at"]), reverse=False)
+    for it in items:
+        it.pop("_featured", None)
+        it.pop("_created_at", None)
+    return cache_set(cache_key, {"items": items}, ttl_seconds=60.0)
+
+
+def search_listings(settings: Settings, filters: dict[str, Any]) -> dict[str, Any]:
+    raw_listings, raw_vehicles = _fetch_parallel(
+        settings,
+        [
+            ("vehicle_listings", {"select": "*", "listing_state": "eq.approved", "order": "id.desc"}),
+            ("vehicles", {"select": "*"}),
+        ],
+    )
+    vehicles = {int(v["id"]): v for v in raw_vehicles}
     img_map = _bike_image_map(settings)
 
     cat = (filters.get("category") or "").strip().lower()
