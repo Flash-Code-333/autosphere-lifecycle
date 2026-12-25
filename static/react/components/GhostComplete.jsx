@@ -1,291 +1,120 @@
-import React, { useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  ArrowTurnBackwardIcon,
-  Attachment01Icon,
-  Cancel01Icon,
-  SentIcon,
-  SparklesIcon,
-  Tick02Icon,
-} from "@hugeicons/core-free-icons";
+import { Attachment01Icon, Cancel01Icon, SentIcon } from "@hugeicons/core-free-icons";
 import "./GhostComplete.css";
 
-const LOCAL_SUGGESTIONS = [
-  "Hi, is this motorcycle still available for inspection?",
-  "Could you share the latest service history and RC document status?",
-  "Can we schedule a Pre-Purchase Inspection (PPI) this week?",
-  "Thank you for the update! Let me review the details and get back to you.",
-  "What is your best price considering the current odometer and condition?",
-  "Please confirm the part OEM number and estimated delivery timeline.",
-];
-
-function computeLocalSuggestion(draft) {
-  if (!draft || !draft.trim()) return "";
-  const lower = draft.toLowerCase();
-  const match = LOCAL_SUGGESTIONS.find(
-    (s) => s.toLowerCase().startsWith(lower) && s.length > draft.length
-  );
-  if (match) {
-    return match.slice(draft.length);
-  }
-  return "";
-}
-
 export default function GhostComplete({
-  recipientName = "Participant",
-  contextLabel = "",
+  defaultValue = "",
   placeholder = "Type a message...",
   disabled = false,
+  allowAttachment = true,
   onSend,
+  onError,
 }) {
-  const [draft, setDraft] = useState("");
-  const [dismissedFor, setDismissedFor] = useState(null);
-  const [undoStack, setUndoStack] = useState([]);
+  const [text, setText] = useState(defaultValue);
   const [selectedFile, setSelectedFile] = useState(null);
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState("");
   const textareaRef = useRef(null);
-  const fileInputRef = useRef(null);
+  const fileRef = useRef(null);
 
-  const ghostSuffix = useMemo(() => {
-    if (disabled || sending) return "";
-    if (dismissedFor === draft) return "";
-    return computeLocalSuggestion(draft);
-  }, [draft, dismissedFor, disabled, sending]);
+  useEffect(() => {
+    setText(defaultValue);
+  }, [defaultValue]);
 
-  const acceptFullSuggestion = () => {
-    if (!ghostSuffix) return;
-    setUndoStack((prev) => [...prev, draft]);
-    setDraft(draft + ghostSuffix);
-    setDismissedFor(null);
-    textareaRef.current?.focus();
-  };
-
-  const acceptNextWord = () => {
-    if (!ghostSuffix) return;
-    const match = ghostSuffix.match(/^\s*\S+/);
-    const chunk = match ? match[0] : ghostSuffix;
-    setUndoStack((prev) => [...prev, draft]);
-    setDraft(draft + chunk);
-    setDismissedFor(null);
-    textareaRef.current?.focus();
-  };
-
-  const dismissSuggestion = () => {
-    if (!ghostSuffix) return;
-    setDismissedFor(draft);
-  };
-
-  const handleUndo = () => {
-    if (!undoStack.length) return;
-    const prev = undoStack[undoStack.length - 1];
-    setUndoStack((s) => s.slice(0, -1));
-    setDraft(prev);
-    setDismissedFor(null);
-    textareaRef.current?.focus();
-  };
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  }, [text]);
 
   const handleSend = async () => {
-    const trimmed = draft.trim();
-    if (!trimmed || sending || disabled || !onSend) return;
+    const trimmed = text.trim();
+    if (!trimmed || disabled || sending || !onSend) return;
     setSending(true);
-    setError("");
     try {
       await onSend(trimmed, selectedFile);
-      setDraft("");
-      setUndoStack([]);
-      setDismissedFor(null);
+      setText("");
       setSelectedFile(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      if (fileRef.current) fileRef.current.value = "";
     } catch (err) {
-      setError(err?.message || "Failed to send message. Please try again.");
+      onError?.(err);
     } finally {
       setSending(false);
     }
   };
 
-  const handleKeyDown = (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-      e.preventDefault();
-      handleSend();
-      return;
-    }
-    if (e.key === "Tab" && ghostSuffix) {
-      e.preventDefault();
-      acceptFullSuggestion();
-      return;
-    }
-    if ((e.metaKey || e.ctrlKey) && e.key === "ArrowRight" && ghostSuffix) {
-      e.preventDefault();
-      acceptNextWord();
-      return;
-    }
-    if (e.key === "Escape" && ghostSuffix) {
-      e.preventDefault();
-      dismissSuggestion();
-    }
-  };
-
   return (
-    <div className="ghost-complete" role="region" aria-label="Message composer">
-      <div className="ghost-complete__bar">
-        <div className="ghost-complete__recipient">
-          <span>To:</span>
-          <strong>{recipientName}</strong>
-        </div>
-        {contextLabel && <span className="ghost-complete__ctx">{contextLabel}</span>}
-      </div>
+    <div className="ai-chat-input" role="region" aria-label="Message composer">
+      <textarea
+        ref={textareaRef}
+        className="ai-chat-input__textarea"
+        rows={1}
+        value={text}
+        disabled={disabled || sending}
+        placeholder={placeholder}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            handleSend();
+          }
+        }}
+      />
 
-      <div className="ghost-complete__stage">
-        <div className="ghost-complete__mirror" aria-hidden="true">
-          <span className="ghost-complete__typed">{draft}</span>
-          {ghostSuffix && <span className="ghost-complete__ghost">{ghostSuffix}</span>}
-        </div>
-        <textarea
-          ref={textareaRef}
-          className="ghost-complete__textarea"
-          value={draft}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            if (error) setError("");
-            if (dismissedFor !== null && e.target.value !== dismissedFor) {
-              setDismissedFor(null);
-            }
-          }}
-          onKeyDown={handleKeyDown}
-          placeholder={placeholder}
-          disabled={disabled || sending}
-          rows={3}
-          aria-label="Message text"
-        />
-      </div>
-
-      <AnimatePresence>
-        {(ghostSuffix || undoStack.length > 0) && (
-          <motion.div
-            className="ghost-complete__suggestion-bar"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.16 }}
-          >
-            <span className="ghost-complete__hint">
-              <HugeiconsIcon icon={SparklesIcon} size={13} strokeWidth={1.8} />
-              {ghostSuffix ? (
-                <>
-                  <span>Suggestion:</span>
-                  <kbd>Tab</kbd>
-                  <span>to accept</span>
-                </>
-              ) : (
-                <span>Completion applied</span>
-              )}
-            </span>
-            <div className="ghost-complete__chip-actions">
-              {ghostSuffix && (
-                <>
-                  <button
-                    type="button"
-                    className="ghost-complete__chip"
-                    onClick={acceptFullSuggestion}
-                    disabled={sending || disabled}
-                  >
-                    <HugeiconsIcon icon={Tick02Icon} size={12} strokeWidth={2.2} />
-                    <span>Accept</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost-complete__chip"
-                    onClick={acceptNextWord}
-                    disabled={sending || disabled}
-                  >
-                    <span>+1 Word</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost-complete__chip"
-                    onClick={dismissSuggestion}
-                    disabled={sending || disabled}
-                    aria-label="Dismiss suggestion"
-                  >
-                    <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={2} />
-                    <span>Dismiss</span>
-                  </button>
-                </>
-              )}
-              {undoStack.length > 0 && (
-                <button
-                  type="button"
-                  className="ghost-complete__chip"
-                  onClick={handleUndo}
-                  disabled={sending || disabled}
-                >
-                  <HugeiconsIcon icon={ArrowTurnBackwardIcon} size={12} strokeWidth={2} />
-                  <span>Undo</span>
-                </button>
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {error && (
-        <div className="ghost-complete__error" role="alert">
-          {error}
-        </div>
-      )}
-
-      <div className="ghost-complete__footer">
-        <div className="ghost-complete__attach">
-          <input
-            ref={fileInputRef}
-            id="ghost-complete-file"
-            type="file"
-            accept=".jpg,.jpeg,.png,.webp,.pdf"
-            style={{ display: "none" }}
-            disabled={disabled || sending}
-            onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-          />
-          <button
-            type="button"
-            className="ghost-complete__file-btn"
-            disabled={disabled || sending}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <HugeiconsIcon icon={Attachment01Icon} size={14} strokeWidth={1.8} />
-            <span>{selectedFile ? "Change file" : "Attach"}</span>
-          </button>
-          {selectedFile && (
+      <div className="ai-chat-input__footer">
+        <div className="ai-chat-input__left">
+          {allowAttachment && (
             <>
-              <span className="ghost-complete__file-name" title={selectedFile.name}>
-                {selectedFile.name}
-              </span>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,.pdf"
+                style={{ display: "none" }}
+                disabled={disabled || sending}
+                onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+              />
               <button
                 type="button"
-                className="ghost-complete__chip"
-                onClick={() => {
-                  setSelectedFile(null);
-                  if (fileInputRef.current) fileInputRef.current.value = "";
-                }}
-                aria-label="Remove attachment"
+                className="ai-chat-input__icon-btn"
+                disabled={disabled || sending}
+                onClick={() => fileRef.current?.click()}
               >
-                <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={2} />
+                <HugeiconsIcon icon={Attachment01Icon} size={14} strokeWidth={1.9} />
+                <span>{selectedFile ? "Change" : "Attach"}</span>
               </button>
+              {selectedFile && (
+                <>
+                  <span className="ai-chat-input__file" title={selectedFile.name}>
+                    {selectedFile.name}
+                  </span>
+                  <button
+                    type="button"
+                    className="ai-chat-input__icon-btn"
+                    onClick={() => {
+                      setSelectedFile(null);
+                      if (fileRef.current) fileRef.current.value = "";
+                    }}
+                    aria-label="Remove attachment"
+                  >
+                    <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={2} />
+                  </button>
+                </>
+              )}
             </>
           )}
         </div>
 
-        <div className="ghost-complete__send-group">
-          <span className="ghost-complete__shortcut">Ctrl/⌘ + Enter</span>
+        <div className="ai-chat-input__right">
+          <span className="ai-chat-input__hint">Enter to send · Shift+Enter for new line</span>
           <button
             type="button"
-            className="btn btn-primary btn-sm"
-            disabled={disabled || sending || !draft.trim()}
+            className="ai-chat-input__send"
+            disabled={disabled || sending || !text.trim()}
             onClick={handleSend}
           >
-            <HugeiconsIcon icon={SentIcon} size={14} strokeWidth={2} />
             <span>{sending ? "Sending..." : "Send"}</span>
+            <HugeiconsIcon icon={SentIcon} size={14} strokeWidth={2} />
           </button>
         </div>
       </div>

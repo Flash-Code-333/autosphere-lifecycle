@@ -48,21 +48,6 @@ class LoginRequest(BaseModel):
         return v.strip().lower()
 
 
-class ChatMessageRequest(TrimmedModel):
-    role: Literal["user", "assistant"]
-    content: str = Field(..., min_length=1, max_length=2000)
-
-
-class ChatCompletionRequest(BaseModel):
-    messages: List[ChatMessageRequest] = Field(..., min_length=1, max_length=12)
-
-    @model_validator(mode="after")
-    def require_user_message_last(self):
-        if self.messages[-1].role != "user":
-            raise ValueError("The latest chat message must be from the user.")
-        return self
-
-
 class ProfileUpdateRequest(TrimmedModel):
     full_name: str = Field(..., min_length=2, max_length=120)
     phone: Optional[str] = Field(default=None, max_length=30)
@@ -423,3 +408,21 @@ class AdminSettingsUpdateRequest(TrimmedModel):
 class AdminComplaintResolveRequest(TrimmedModel):
     status: Literal["under_review", "resolved", "dismissed"]
     resolution_notes: str = Field(..., min_length=3, max_length=1000)
+
+
+class ChatMessageInput(TrimmedModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=4000)
+
+
+class ChatRequest(TrimmedModel):
+    conversationId: Optional[str] = Field(default=None, max_length=64)
+    messages: list[ChatMessageInput] = Field(..., min_length=1, max_length=30)
+    stream: bool = False
+
+    @field_validator("messages")
+    @classmethod
+    def last_message_must_be_user(cls, v: list[ChatMessageInput]) -> list[ChatMessageInput]:
+        if not v or v[-1].role != "user":
+            raise ValueError("The last message must have role 'user'.")
+        return v

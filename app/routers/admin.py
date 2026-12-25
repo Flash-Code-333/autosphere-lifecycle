@@ -16,6 +16,7 @@ from app.schemas import (
 )
 from app.security import get_settings, require_roles
 from app.services.audit import create_notification, record_audit, record_status_change
+from app.services.cache import cache_invalidate_prefix, db_cache_scope
 from app.services.marketplace import search_listings
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -28,22 +29,34 @@ def admin_overview(
 ):
     conn = get_connection(settings.database_path)
     try:
+        scalars = conn.execute(
+            """
+            SELECT
+                (SELECT COUNT(*) FROM users) AS total_users,
+                (SELECT COUNT(*) FROM verification_records WHERE status = 'pending') AS pending_verifications,
+                (SELECT COUNT(*) FROM part_requests WHERE status IN ('open', 'quoted', 'reopened')) AS open_part_requests,
+                (SELECT COUNT(*) FROM complaints WHERE status IN ('open', 'under_review')) AS open_complaints,
+                (SELECT COUNT(*) FROM orders) AS simulated_orders_count,
+                (SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE order_status != 'cancelled') AS simulated_gross_volume,
+                (SELECT COALESCE(SUM(commission_amount), 0) FROM orders WHERE order_status != 'cancelled') AS simulated_commission_total
+            """
+        ).fetchone()
         stats = {
-            "total_users": conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"],
+            "total_users": scalars["total_users"],
             "listings_by_state": {
                 r["listing_state"]: r["c"]
                 for r in conn.execute("SELECT listing_state, COUNT(*) AS c FROM vehicle_listings GROUP BY listing_state").fetchall()
             },
-            "pending_verifications": conn.execute("SELECT COUNT(*) AS c FROM verification_records WHERE status = 'pending'").fetchone()["c"],
+            "pending_verifications": scalars["pending_verifications"],
             "inspections_by_status": {
                 r["status"]: r["c"]
                 for r in conn.execute("SELECT status, COUNT(*) AS c FROM inspection_bookings GROUP BY status").fetchall()
             },
-            "open_part_requests": conn.execute("SELECT COUNT(*) AS c FROM part_requests WHERE status IN ('open', 'quoted', 'reopened')").fetchone()["c"],
-            "open_complaints": conn.execute("SELECT COUNT(*) AS c FROM complaints WHERE status IN ('open', 'under_review')").fetchone()["c"],
-            "simulated_orders_count": conn.execute("SELECT COUNT(*) AS c FROM orders").fetchone()["c"],
-            "simulated_gross_volume": conn.execute("SELECT COALESCE(SUM(total_amount), 0) AS s FROM orders WHERE order_status != 'cancelled'").fetchone()["s"],
-            "simulated_commission_total": conn.execute("SELECT COALESCE(SUM(commission_amount), 0) AS s FROM orders WHERE order_status != 'cancelled'").fetchone()["s"],
+            "open_part_requests": scalars["open_part_requests"],
+            "open_complaints": scalars["open_complaints"],
+            "simulated_orders_count": scalars["simulated_orders_count"],
+            "simulated_gross_volume": scalars["simulated_gross_volume"],
+            "simulated_commission_total": scalars["simulated_commission_total"],
         }
         return {"overview": stats}
     finally:
@@ -60,22 +73,22 @@ def list_users(
         rows = conn.execute(
             "SELECT id, email, full_name, phone_masked, city, state, is_active, is_demo, created_at FROM users ORDER BY id DESC"
         ).fetchall()
+        roles_by_user: dict[int, list[str]] = {}
+        for rr in conn.execute("SELECT user_id, role FROM user_roles ORDER BY role").fetchall():
+            roles_by_user.setdefault(rr["user_id"], []).append(rr["role"])
+        badges_by_user: dict[int, list[str]] = {}
+        for vr in conn.execute(
+            "SELECT DISTINCT user_id, badge_type FROM verification_records WHERE status = 'approved'"
+        ).fetchall():
+            badges_by_user.setdefault(vr["user_id"], []).append(vr["badge_type"])
+
         users = []
         for r in rows:
             d = dict(r)
             d["is_active"] = bool(d["is_active"])
             d["is_demo"] = bool(d["is_demo"])
-            d["roles"] = [
-                rr["role"]
-                for rr in conn.execute("SELECT role FROM user_roles WHERE user_id = ? ORDER BY role", (d["id"],)).fetchall()
-            ]
-            d["verified_badges"] = [
-                vr["badge_type"]
-                for vr in conn.execute(
-                    "SELECT DISTINCT badge_type FROM verification_records WHERE user_id = ? AND status = 'approved'",
-                    (d["id"],),
-                ).fetchall()
-            ]
+            d["roles"] = roles_by_user.get(d["id"], [])
+            d["verified_badges"] = badges_by_user.get(d["id"], [])
             users.append(d)
         return {"users": users}
     finally:
@@ -310,6 +323,7 @@ def update_admin_settings(
                 )
         record_audit(conn, admin_user["id"], "admin", "platform_settings_updated", "platform_settings", None, {k: v for k, v in updates.items() if v is not None})
         rows = conn.execute("SELECT * FROM platform_settings WHERE key != 'inspection_fee_car' ORDER BY key").fetchall()
+    cache_invalidate_prefix(f"{db_cache_scope(settings.database_path)}:public_settings")
     return {"settings": [dict(r) for r in rows]}
 
 

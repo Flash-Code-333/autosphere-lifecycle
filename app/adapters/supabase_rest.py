@@ -4,17 +4,11 @@ from __future__ import annotations
 
 import json
 import os
-import threading
-import time
 import urllib.parse
 import urllib.request
 from typing import Any, Optional
 
 from app.config import Settings
-
-_CACHE_TTL_SECONDS = int(os.environ.get("SUPABASE_REST_CACHE_TTL", "60"))
-_CACHE_LOCK = threading.Lock()
-_TABLE_CACHE: dict[tuple[str, str, str], tuple[float, list[dict[str, Any]]]] = {}
 
 
 def _api_key(settings: Settings) -> Optional[str]:
@@ -50,15 +44,6 @@ def fetch_table(settings: Settings, table: str, params: Optional[dict[str, str]]
     base = (settings.supabase_url or "").rstrip("/")
     key = _api_key(settings) or ""
     query = urllib.parse.urlencode(params or {"select": "*"}, safe="(),.*:")
-    cache_key = (base, table, query)
-    now = time.monotonic()
-
-    if _CACHE_TTL_SECONDS > 0:
-        with _CACHE_LOCK:
-            cached = _TABLE_CACHE.get(cache_key)
-            if cached and (now - cached[0]) < _CACHE_TTL_SECONDS:
-                return cached[1]
-
     url = f"{base}/rest/v1/{urllib.parse.quote(table)}?{query}"
     req = urllib.request.Request(
         url,
@@ -69,12 +54,7 @@ def fetch_table(settings: Settings, table: str, params: Optional[dict[str, str]]
         },
     )
     with urllib.request.urlopen(req, timeout=12) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-
-    if _CACHE_TTL_SECONDS > 0:
-        with _CACHE_LOCK:
-            _TABLE_CACHE[cache_key] = (now, data)
-    return data
+        return json.loads(resp.read().decode("utf-8"))
 
 
 def _bike_image_map(settings: Settings) -> dict[tuple[str, str], str]:

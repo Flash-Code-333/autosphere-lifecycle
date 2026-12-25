@@ -32,37 +32,39 @@ function getWatermarkWord(vehicle) {
   return firstToken || "MOTO";
 }
 
-const FEATURED_SPECS = [
+const FEATURED_BIKE_TARGETS = [
   { make: "ktm", model: "390 duke" },
   { make: "royal enfield", model: "classic 350" },
   { make: "triumph", model: "street triple 765" },
   { make: "yamaha", model: "yzf-r15m" },
 ];
 
-function pickFeaturedFour(bikes) {
+function selectFeaturedBikes(bikes) {
   if (!bikes.length) return [];
-  const chosen = [];
+  const picked = [];
   const usedIds = new Set();
-  for (const spec of FEATURED_SPECS) {
+  for (const target of FEATURED_BIKE_TARGETS) {
     const match = bikes.find((b) => {
       if (usedIds.has(b.id)) return false;
-      const mk = String(b.vehicle.make || "").toLowerCase();
-      const md = String(b.vehicle.model || "").toLowerCase();
-      return mk.includes(spec.make) && md.includes(spec.model);
+      const make = String(b.vehicle?.make || "").toLowerCase();
+      const model = String(b.vehicle?.model || "").toLowerCase();
+      return make.includes(target.make) && model.includes(target.model);
     });
     if (match) {
-      chosen.push(match);
+      picked.push(match);
       usedIds.add(match.id);
     }
   }
-  for (const b of bikes) {
-    if (chosen.length >= 4) break;
-    if (!usedIds.has(b.id)) {
-      chosen.push(b);
-      usedIds.add(b.id);
-    }
-  }
-  return chosen.slice(0, 4);
+  return picked;
+}
+
+function orderHeroBikes(bikes) {
+  if (!bikes.length) return [];
+  const featured = selectFeaturedBikes(bikes);
+  if (featured.length >= 4) return featured.slice(0, 4);
+  const usedIds = new Set(featured.map((b) => b.id));
+  const rest = bikes.filter((b) => !usedIds.has(b.id));
+  return [...featured, ...rest].slice(0, 4);
 }
 
 export async function renderHome(container) {
@@ -117,7 +119,7 @@ export async function renderHome(container) {
         </div>
         <div class="arch-title-block">
           <h2 id="lineup-title">Motor <span>&amp;</span> Lineup</h2>
-          <p>Four featured motorcycles from the live catalog — KTM 390 Duke, Royal Enfield Classic 350, Triumph Street Triple 765, and Yamaha YZF-R15M.</p>
+          <p>4 flagship motorcycles across naked streetfighters, supersports, and classic cruisers. Select up to 3 bikes to compare side-by-side.</p>
         </div>
         <a href="/bikes" data-link class="btn btn-secondary btn-sm">All Bikes →</a>
       </div>
@@ -298,7 +300,7 @@ export async function renderHome(container) {
     heroKicker.textContent = v.make.toUpperCase();
     heroBgWord.textContent = getWatermarkWord(v);
     heroBikeStage.innerHTML = thumb
-      ? `<img src="${esc(thumb)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" fetchpriority="high" decoding="async" style="object-fit:contain;width:100%;height:100%;background:transparent;" />`
+      ? `<img src="${esc(thumb)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" fetchpriority="${activeHeroIdx === 0 ? "high" : "auto"}" decoding="async" style="object-fit:contain;width:100%;height:100%;background:transparent;" />`
       : vehiclePlaceholderSvg();
     heroBikeStage.classList.add("is-3d");
     heroBikeStage.style.setProperty("--hero-rotate-y", "0deg");
@@ -410,27 +412,35 @@ export async function renderHome(container) {
     clearBtn.hidden = !isFiltering;
 
     const q = searchTerm.trim().toLowerCase();
-    const matches = isFiltering
-      ? allBikes.filter((item) => {
-          const v = item.vehicle;
-          if (activeChip === "ppi" && !item.approved_inspection) return false;
-          if (activeChip === "under_250k" && Number(item.asking_price) > 250000) return false;
-          if (q) {
-            const hay = `${v.year} ${v.make} ${v.model} ${v.variant || ""} ${v.city || ""} ${v.engine_spec || ""} ${item.seller?.display_name || ""}`.toLowerCase();
-            if (!hay.includes(q)) return false;
-          }
-          return true;
-        })
-      : pickFeaturedFour(allBikes);
+    const matches = allBikes.filter((item) => {
+      const v = item.vehicle;
+      if (activeChip === "ppi" && !item.approved_inspection) return false;
+      if (activeChip === "under_250k" && Number(item.asking_price) > 250000) return false;
+      if (q) {
+        const hay = `${v.year} ${v.make} ${v.model} ${v.variant || ""} ${v.city || ""} ${v.engine_spec || ""} ${item.seller?.display_name || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
 
-    const topMatches = matches.slice(0, LINEUP_LIMIT);
+    let topMatches;
+    if (!isFiltering) {
+      const featured = selectFeaturedBikes(matches);
+      if (featured.length >= LINEUP_LIMIT) {
+        topMatches = featured.slice(0, LINEUP_LIMIT);
+      } else {
+        const usedIds = new Set(featured.map((b) => b.id));
+        const fill = matches.filter((b) => !usedIds.has(b.id));
+        topMatches = [...featured, ...fill].slice(0, LINEUP_LIMIT);
+      }
+    } else {
+      topMatches = matches.slice(0, LINEUP_LIMIT);
+    }
 
     if (lineupCount) {
-      lineupCount.textContent = isFiltering
-        ? (matches.length > LINEUP_LIMIT
-          ? `Top ${topMatches.length} of ${matches.length} motorcycles`
-          : `${topMatches.length} motorcycle${topMatches.length === 1 ? "" : "s"}`)
-        : `4 featured of ${allBikes.length} motorcycles`;
+      lineupCount.textContent = matches.length > LINEUP_LIMIT
+        ? `Featured ${topMatches.length} of ${matches.length} motorcycles`
+        : `${topMatches.length} motorcycle${topMatches.length === 1 ? "" : "s"}`;
     }
 
     if (!topMatches.length) {
@@ -537,11 +547,11 @@ export async function renderHome(container) {
               <tr>
                 <th class="cmp-metric-col">Metric</th>
                 <th class="compare-bike-head">
-                  <div class="compare-bike-photo">${b1.gallery?.[0]?.url ? `<img src="${esc(b1.gallery[0].url)}" alt="${esc(b1.vehicle.model)}" loading="lazy" decoding="async" />` : vehiclePlaceholderSvg()}</div>
+                  <div class="compare-bike-photo">${b1.gallery?.[0]?.url ? `<img src="${esc(b1.gallery[0].url)}" alt="${esc(b1.vehicle.model)}" />` : vehiclePlaceholderSvg()}</div>
                   <strong>${esc(b1.vehicle.make)} ${esc(b1.vehicle.model)}</strong>
                 </th>
                 <th class="compare-bike-head">
-                  <div class="compare-bike-photo">${b2.gallery?.[0]?.url ? `<img src="${esc(b2.gallery[0].url)}" alt="${esc(b2.vehicle.model)}" loading="lazy" decoding="async" />` : vehiclePlaceholderSvg()}</div>
+                  <div class="compare-bike-photo">${b2.gallery?.[0]?.url ? `<img src="${esc(b2.gallery[0].url)}" alt="${esc(b2.vehicle.model)}" />` : vehiclePlaceholderSvg()}</div>
                   <strong>${esc(b2.vehicle.make)} ${esc(b2.vehicle.model)}</strong>
                 </th>
               </tr>
@@ -612,7 +622,7 @@ export async function renderHome(container) {
       return;
     }
 
-    heroPool = pickFeaturedFour(allBikes);
+    heroPool = orderHeroBikes(allBikes);
     heroStepList.innerHTML = heroPool
       .map(
         (item, idx) => `

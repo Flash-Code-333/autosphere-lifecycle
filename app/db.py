@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 import sqlite3
 import threading
@@ -32,6 +31,7 @@ _NO_ID_TABLES = {
     "garage_partner_profiles",
     "inspector_profiles",
     "platform_settings",
+    "ai_chat_sessions",
 }
 
 _INSERT_RE = re.compile(r"^\s*INSERT\s+INTO\s+(?:public\.)?([a-zA-Z_][a-zA-Z0-9_]*)\b", re.IGNORECASE)
@@ -115,10 +115,17 @@ def _translate_sql_to_postgres(sql: str) -> tuple[str, bool]:
 
 
 class _PgCursor:
-    def __init__(self, raw_cursor: Any, lastrowid: Optional[int] = None, prefetched_rows: Optional[list[_PgRow]] = None) -> None:
+    def __init__(
+        self,
+        raw_cursor: Any,
+        lastrowid: Optional[int] = None,
+        prefetched_rows: Optional[list[_PgRow]] = None,
+        rowcount: int = 0,
+    ) -> None:
         self._cur = raw_cursor
         self.lastrowid = lastrowid
         self._prefetched = prefetched_rows
+        self.rowcount = rowcount
 
     def fetchone(self) -> Optional[_PgRow]:
         if self._prefetched is not None:
@@ -147,11 +154,12 @@ class _PgConnection:
         last_id: Optional[int] = None
         if expects_id:
             rows = cur.fetchall()
+            rc = cur.rowcount
             if rows:
                 last_id = int(rows[-1]["id"])
             cur.close()
-            return _PgCursor(cur, lastrowid=last_id, prefetched_rows=[_PgRow(dict(r)) for r in rows])
-        return _PgCursor(cur, lastrowid=None)
+            return _PgCursor(cur, lastrowid=last_id, prefetched_rows=[_PgRow(dict(r)) for r in rows], rowcount=rc)
+        return _PgCursor(cur, lastrowid=None, rowcount=cur.rowcount)
 
     def executescript(self, sql_script: str) -> None:
         cur = self._conn.cursor()
@@ -167,6 +175,10 @@ class _PgConnection:
     def close(self) -> None:
         if not self._closed:
             self._closed = True
+            try:
+                self._conn.rollback()
+            except Exception:
+                pass
             self._pool.putconn(self._conn)
 
 
@@ -180,10 +192,9 @@ def _get_pg_pool(database_url: str) -> Any:
             if ("supabase.co" in dsn or "supabase.com" in dsn) and "sslmode=" not in dsn:
                 sep = "&" if "?" in dsn else "?"
                 dsn = f"{dsn}{sep}sslmode=require"
-            is_serverless = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
             pool = psycopg2.pool.ThreadedConnectionPool(
                 minconn=1,
-                maxconn=2 if is_serverless else 15,
+                maxconn=15,
                 dsn=dsn,
                 connect_timeout=10,
             )

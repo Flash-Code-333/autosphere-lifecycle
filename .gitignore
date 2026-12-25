@@ -19,3 +19,4 @@ node_modules/
 # Local uploads & generated artifacts
 uploads/
 *.log
+.DS_Store

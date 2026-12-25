@@ -1,38 +1,111 @@
-"""Public AI support chat endpoint."""
+"""Groq-powered AI assistant chat endpoints (streaming & standard JSON + session history)."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from __future__ import annotations
+
+from typing import Optional
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import StreamingResponse
 
 from app.config import Settings
-from app.schemas import ChatCompletionRequest
-from app.security import get_settings
-from app.services.chatbot import build_catalog_context, generate_reply
+from app.db import db_transaction, get_connection
+from app.schemas import ChatRequest
+from app.security import get_current_user, get_current_user_optional, get_settings
+from app.services.chatbot import (
+    call_groq_chat,
+    delete_chat_session,
+    enforce_chat_rate_limit,
+    ensure_chat_session,
+    get_chat_session_detail,
+    list_chat_sessions,
+    save_chat_exchange,
+    stream_groq_chat,
+)
 
-router = APIRouter(prefix="/api/chat", tags=["chat"])
+router = APIRouter(prefix="/api/chat", tags=["ai-chat"])
 
 
-@router.post("/completions")
-def complete_chat(
-    payload: ChatCompletionRequest,
+@router.get("/status")
+def chat_status(settings: Settings = Depends(get_settings)):
+    return {
+        "available": bool(settings.groq_api_key),
+        "model": settings.groq_model,
+    }
+
+
+@router.post("")
+def chat_completion(
+    payload: ChatRequest,
+    request: Request,
+    user: Optional[dict] = Depends(get_current_user_optional),
     settings: Settings = Depends(get_settings),
 ):
-    if not settings.groq_api_key:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="AI chat is not configured. Set GROQ_API_KEY on the server.",
+    client_host = request.client.host if request.client else "local"
+    rate_key = f"user:{user['id']}" if user else f"ip:{client_host}"
+    enforce_chat_rate_limit(rate_key, settings.groq_rate_limit_per_min)
+
+    formatted = [{"role": m.role, "content": m.content} for m in payload.messages]
+    last_user_text = formatted[-1]["content"]
+
+    if payload.stream:
+        if user is not None and payload.conversationId:
+            conn = get_connection(settings.database_path)
+            try:
+                ensure_chat_session(conn, user["id"], payload.conversationId, last_user_text)
+            finally:
+                conn.close()
+        return StreamingResponse(
+            stream_groq_chat(
+                settings=settings,
+                messages=formatted,
+                user=user,
+                session_id=payload.conversationId,
+                last_user_text=last_user_text,
+            ),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
-    messages = [message.model_dump() for message in payload.messages]
-    catalog_context = build_catalog_context(
-        settings,
-        messages[-1]["content"],
-    )
+    reply = call_groq_chat(settings, formatted)
+    session_id = payload.conversationId
+    if user is not None:
+        with db_transaction(settings.database_path) as conn:
+            session_id = ensure_chat_session(conn, user["id"], session_id, last_user_text)
+            save_chat_exchange(conn, session_id, last_user_text, reply)
+
+    return {"reply": reply, "conversationId": session_id}
+
+
+@router.get("/sessions")
+def get_sessions(
+    user: dict = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+):
+    conn = get_connection(settings.database_path)
     try:
-        reply = generate_reply(
-            settings.groq_api_key,
-            settings.groq_model,
-            messages,
-            catalog_context,
-        )
-    except RuntimeError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
-    return {"reply": reply}
+        return {"sessions": list_chat_sessions(conn, user["id"])}
+    finally:
+        conn.close()
+
+
+@router.get("/sessions/{session_id}")
+def get_session(
+    session_id: str,
+    user: dict = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+):
+    conn = get_connection(settings.database_path)
+    try:
+        return get_chat_session_detail(conn, session_id, user["id"])
+    finally:
+        conn.close()
+
+
+@router.delete("/sessions/{session_id}")
+def remove_session(
+    session_id: str,
+    user: dict = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+):
+    with db_transaction(settings.database_path) as conn:
+        delete_chat_session(conn, session_id, user["id"])
+    return {"deleted": True}

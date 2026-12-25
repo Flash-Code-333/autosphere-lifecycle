@@ -1,0 +1,538 @@
+.groq-fab {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 950;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 48px;
+  padding: 0 18px 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 90, 0, 0.55);
+  background: linear-gradient(135deg, #ff5a00 0%, #e04800 100%);
+  color: #ffffff;
+  font-family: var(--font-sans, inherit);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow: 0 12px 32px rgba(255, 90, 0, 0.34), 0 4px 12px rgba(0, 0, 0, 0.45);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.groq-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 38px rgba(255, 90, 0, 0.46), 0 6px 16px rgba(0, 0, 0, 0.55);
+}
+
+.groq-fab__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4be398;
+  box-shadow: 0 0 8px rgba(75, 227, 152, 0.8);
+}
+
+.groq-window {
+  position: fixed;
+  right: 22px;
+  bottom: 82px;
+  z-index: 960;
+  width: min(420px, calc(100vw - 32px));
+  height: min(640px, calc(100dvh - 104px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.18));
+  background: var(--bg-deep, #111317);
+  color: var(--ink, #ebedf2);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+  animation: groqSlideUp 0.18s ease-out;
+}
+
+@keyframes groqSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.groq-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--surface, #1f2227);
+  border-bottom: 1px solid var(--border, #2d313a);
+}
+
+.groq-header__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.groq-header__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: rgba(255, 90, 0, 0.16);
+  border: 1px solid rgba(255, 90, 0, 0.42);
+  color: var(--accent-text, #ff7e38);
+}
+
+.groq-header__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--heading-ink, #ffffff);
+  line-height: 1.2;
+}
+
+.groq-header__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--muted, #a2a9b7);
+}
+
+.groq-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.groq-status-dot.is-online {
+  background: #4be398;
+  box-shadow: 0 0 6px rgba(75, 227, 152, 0.7);
+}
+
+.groq-status-dot.is-offline {
+  background: #ff6b66;
+}
+
+.groq-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.groq-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted, #adb4c2);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.groq-icon-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  border-color: var(--border, #2d313a);
+}
+
+.groq-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.groq-history-drawer {
+  max-height: 220px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--border, #2d313a);
+  background: rgba(31, 34, 39, 0.96);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.groq-history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink, #ebedf2);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.groq-history-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.groq-history-item.is-active {
+  background: rgba(255, 90, 0, 0.12);
+  border-color: rgba(255, 90, 0, 0.4);
+}
+
+.groq-history-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.groq-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.groq-welcome {
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 12px 6px;
+}
+
+.groq-welcome__badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 90, 0, 0.14);
+  border: 1px solid rgba(255, 90, 0, 0.38);
+  color: var(--accent-text, #ff7e38);
+}
+
+.groq-welcome__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.groq-welcome__sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted, #a2a9b7);
+  max-width: 320px;
+  line-height: 1.45;
+}
+
+.groq-suggestions {
+  display: grid;
+  gap: 7px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.groq-suggestion-btn {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #2d313a);
+  background: var(--surface, #1f2227);
+  color: var(--ink, #ebedf2);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.groq-suggestion-btn:hover {
+  border-color: var(--accent, #ff5a00);
+  background: rgba(255, 90, 0, 0.1);
+}
+
+.groq-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 90%;
+}
+
+.groq-msg.is-user {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.groq-msg.is-assistant {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.groq-msg__bubble {
+  padding: 10px 13px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  line-height: 1.52;
+  word-break: break-word;
+}
+
+.groq-msg.is-user .groq-msg__bubble {
+  background: rgba(255, 90, 0, 0.16);
+  border: 1px solid rgba(255, 90, 0, 0.42);
+  color: #ffffff;
+  border-bottom-right-radius: 4px;
+  white-space: pre-wrap;
+}
+
+.groq-msg.is-assistant .groq-msg__bubble {
+  background: var(--surface, #1f2227);
+  border: 1px solid var(--border, #2d313a);
+  color: var(--ink, #ebedf2);
+  border-bottom-left-radius: 4px;
+}
+
+.groq-msg.is-error .groq-msg__bubble {
+  background: var(--danger-bg, rgba(229, 37, 33, 0.16));
+  border-color: var(--danger-border, rgba(229, 37, 33, 0.55));
+  color: var(--danger-text, #ff6b66);
+}
+
+.groq-msg__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--ink-subtle, #969fae);
+  padding: 0 2px;
+}
+
+.groq-msg__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted, #adb4c2);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 5px;
+  border-radius: 5px;
+}
+
+.groq-msg__action:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+}
+
+.groq-typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 2px;
+}
+
+.groq-typing span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-text, #ff7e38);
+  animation: groqDot 1.1s infinite ease-in-out;
+}
+
+.groq-typing span:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.groq-typing span:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+@keyframes groqDot {
+  0%, 80%, 100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.groq-md p {
+  margin: 0 0 8px;
+}
+
+.groq-md p:last-child {
+  margin-bottom: 0;
+}
+
+.groq-md ul,
+.groq-md ol {
+  margin: 4px 0 8px 18px;
+  padding: 0;
+}
+
+.groq-md li {
+  margin-bottom: 3px;
+}
+
+.groq-md h1,
+.groq-md h2,
+.groq-md h3 {
+  margin: 8px 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.groq-md code.groq-inline-code {
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffb185;
+}
+
+.groq-code-block {
+  margin: 8px 0;
+  border-radius: 8px;
+  border: 1px solid var(--border, #2d313a);
+  background: #0b0d10;
+  overflow: hidden;
+}
+
+.groq-code-block__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid var(--border, #2d313a);
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  color: var(--ink-subtle, #969fae);
+}
+
+.groq-code-block pre {
+  margin: 0;
+  padding: 10px;
+  overflow-x: auto;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  line-height: 1.45;
+  color: #e5e7eb;
+}
+
+.groq-md a {
+  color: var(--accent-text, #ff7e38);
+  text-decoration: underline;
+}
+
+.groq-input-wrap {
+  padding: 10px 12px 12px;
+  background: var(--surface, #1f2227);
+  border-top: 1px solid var(--border, #2d313a);
+}
+
+.groq-input-box {
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong, #414754);
+  background: var(--input-bg, #131519);
+  padding: 8px 10px;
+}
+
+.groq-input-box:focus-within {
+  border-color: var(--accent, #ff5a00);
+}
+
+.groq-textarea {
+  width: 100%;
+  min-height: 36px;
+  max-height: 120px;
+  resize: none;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink, #ebedf2);
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.45;
+  padding: 0;
+}
+
+.groq-textarea::placeholder {
+  color: var(--ink-subtle, #969fae);
+}
+
+.groq-input-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.groq-char-count {
+  font-size: 11px;
+  color: var(--ink-subtle, #969fae);
+}
+
+.groq-send-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--accent, #ff5a00);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.groq-send-btn.is-stop {
+  background: var(--danger, #e52521);
+}
+
+.groq-send-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 540px) {
+  .groq-fab {
+    right: 14px;
+    bottom: 14px;
+  }
+  .groq-window {
+    right: 10px;
+    left: 10px;
+    bottom: 70px;
+    width: auto;
+    height: min(78dvh, 620px);
+  }
+}

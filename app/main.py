@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import os
 from contextlib import asynccontextmanager
+import logging
 from typing import Optional
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,7 +11,6 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.adapters import supabase_rest
 from app.config import Settings, load_settings
 from app.db import check_database_health, register_database_target, run_migrations
 from app.routers import (
@@ -37,8 +36,7 @@ def create_app(settings_override: Optional[Settings] = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        if os.environ.get("SKIP_MIGRATIONS_ON_STARTUP", "").lower() not in ("1", "true", "yes"):
-            run_migrations(settings)
+        run_migrations(settings)
         yield
 
     app = FastAPI(
@@ -67,23 +65,13 @@ def create_app(settings_override: Optional[Settings] = None) -> FastAPI:
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         if request.url.path.startswith("/static/build/") or response.headers.get("content-type", "").startswith("text/html"):
             response.headers.setdefault("Cache-Control", "no-cache, must-revalidate")
-        elif (
-            request.method == "GET"
-            and response.status_code == 200
-            and not request.cookies.get("autosphere_session")
-            and (
-                request.url.path.startswith("/api/catalog/")
-                or request.url.path.startswith("/api/bikes/")
-                or (request.url.path == "/api/listings" or (request.url.path.startswith("/api/listings/") and request.url.path[14:].isdigit()))
-            )
-        ):
-            response.headers.setdefault("Cache-Control", "public, max-age=120, stale-while-revalidate=300")
         if settings.app_env == "production":
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return response
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception):
+        logging.getLogger(__name__).exception("Unhandled error on %s %s", request.method, request.url.path)
         # Never leak stack traces to end users
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -92,14 +80,6 @@ def create_app(settings_override: Optional[Settings] = None) -> FastAPI:
 
     @app.get("/api/health")
     def health_check():
-        if supabase_rest.is_rest_fallback_enabled(settings):
-            return {
-                "status": "ok",
-                "app_name": settings.app_name,
-                "environment": settings.app_env,
-                "database": {"connected": True, "backend": "supabase_rest"},
-                "supabase_configured": True,
-            }
         try:
             db_status = check_database_health(settings)
         except Exception:
@@ -116,7 +96,6 @@ def create_app(settings_override: Optional[Settings] = None) -> FastAPI:
         }
 
     app.include_router(auth.router)
-    app.include_router(chat.router)
     app.include_router(files.router)
     app.include_router(marketplace.router)
     app.include_router(marketplace.bikes_router)
@@ -127,6 +106,7 @@ def create_app(settings_override: Optional[Settings] = None) -> FastAPI:
     app.include_router(parts.router)
     app.include_router(reverse_auction.router)
     app.include_router(communication.router)
+    app.include_router(chat.router)
     app.include_router(orders.router)
     app.include_router(admin.router)
 

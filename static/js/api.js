@@ -15,38 +15,43 @@ export const state = {
   },
 };
 
-const PUBLIC_GET_CACHE_TTL_MS = 30_000;
-const _publicGetCache = new Map();
-const _inFlightGets = new Map();
+const _GET_CACHE = new Map();
+const _INFLIGHT_GET = new Map();
+const DEFAULT_GET_TTL_MS = 30000;
 
-function isCacheablePublicGet(path, method) {
-  if (method !== "GET") return false;
-  return (
-    path.startsWith("/api/catalog/") ||
-    path.startsWith("/api/bikes/") ||
-    path === "/api/listings" ||
-    path.startsWith("/api/listings?") ||
-    /^\/api\/listings\/\d+$/.test(path)
-  );
+export function invalidateApiCache(prefix = "") {
+  if (!prefix) {
+    _GET_CACHE.clear();
+    return;
+  }
+  for (const k of _GET_CACHE.keys()) {
+    if (k.startsWith(prefix)) _GET_CACHE.delete(k);
+  }
 }
 
 export async function apiRequest(path, options = {}) {
+  const method = String(options.method || "GET").toUpperCase();
+  const useCache = method === "GET" && !options.noCache && path !== "/api/auth/me";
+
+  if (useCache) {
+    const cached = _GET_CACHE.get(path);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
+    }
+    if (_INFLIGHT_GET.has(path)) {
+      return _INFLIGHT_GET.get(path);
+    }
+  } else if (method !== "GET") {
+    invalidateApiCache();
+  }
+
   const opts = {
     credentials: "same-origin",
     headers: {},
     ...options,
   };
-  const method = String(opts.method || "GET").toUpperCase();
-  const cacheable = isCacheablePublicGet(path, method);
-
-  if (cacheable) {
-    const cached = _publicGetCache.get(path);
-    if (cached && Date.now() - cached.ts < PUBLIC_GET_CACHE_TTL_MS) {
-      return cached.data;
-    }
-    const inflight = _inFlightGets.get(path);
-    if (inflight) return inflight;
-  }
+  delete opts.noCache;
+  delete opts.cacheTtlMs;
 
   if (opts.body && !(opts.body instanceof FormData)) {
     opts.headers["Content-Type"] = "application/json";
@@ -55,7 +60,7 @@ export async function apiRequest(path, options = {}) {
     }
   }
 
-  const exec = (async () => {
+  const runFetch = async () => {
     const resp = await fetch(path, opts);
     const contentType = resp.headers.get("content-type") || "";
     let data = null;
@@ -71,17 +76,19 @@ export async function apiRequest(path, options = {}) {
       err.data = data;
       throw err;
     }
-    if (cacheable) {
-      _publicGetCache.set(path, { ts: Date.now(), data });
+    if (useCache) {
+      const ttl = Number(options.cacheTtlMs) || DEFAULT_GET_TTL_MS;
+      _GET_CACHE.set(path, { data, expiresAt: Date.now() + ttl });
     }
     return data;
-  })();
+  };
 
-  if (cacheable) {
-    _inFlightGets.set(path, exec);
-    exec.finally(() => _inFlightGets.delete(path));
+  if (useCache) {
+    const promise = runFetch().finally(() => _INFLIGHT_GET.delete(path));
+    _INFLIGHT_GET.set(path, promise);
+    return promise;
   }
-  return exec;
+  return runFetch();
 }
 
 function formatApiError(data, status) {
@@ -108,19 +115,22 @@ export async function uploadFile(file, visibility, scopeType = null, scopeId = n
 }
 
 export async function refreshSession() {
-  try {
-    const pub = await apiRequest("/api/orders/settings/public");
-    state.publicSettings = pub;
-  } catch {
-    // keep defaults
+  const [pubRes, meRes] = await Promise.allSettled([
+    apiRequest("/api/orders/settings/public", { cacheTtlMs: 60000 }),
+    apiRequest("/api/auth/me", { noCache: true }),
+  ]);
+
+  if (pubRes.status === "fulfilled" && pubRes.value) {
+    state.publicSettings = pubRes.value;
   }
-  try {
-    const me = await apiRequest("/api/auth/me");
+
+  if (meRes.status === "fulfilled" && meRes.value) {
+    const me = meRes.value;
     state.user = me.user;
     state.profiles = me.profiles || {};
     state.verifications = me.verifications || [];
     state.unreadNotifications = me.unread_notifications || 0;
-  } catch {
+  } else {
     state.user = null;
     state.profiles = {};
     state.verifications = [];

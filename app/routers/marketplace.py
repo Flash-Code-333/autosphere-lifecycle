@@ -3,23 +3,67 @@
 from __future__ import annotations
 
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
-from app.adapters import supabase_rest
 from app.config import Settings
 from app.db import db_transaction, get_connection
 from app.schemas import ListingModerationRequest, VehicleListingCreateRequest
 from app.security import get_current_user, get_current_user_optional, get_settings, require_roles
+from app.services.cache import cache_get, cache_invalidate_prefix, cache_set, db_cache_scope
 from app.services.marketplace import create_listing, get_listing_detail, moderate_listing, search_listings
 
 router = APIRouter(prefix="/api/listings", tags=["marketplace"])
 bikes_router = APIRouter(prefix="/api/bikes", tags=["bikes"])
 
 
+@bikes_router.get("/filters")
+def list_bike_filter_options(settings: Settings = Depends(get_settings)):
+    """Return distinct makes, states, and cities from approved motorcycle listings."""
+    cache_key = f"{db_cache_scope(settings.database_path)}:bikes:filters"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
+    conn = get_connection(settings.database_path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT DISTINCT v.make, v.city, v.state
+            FROM vehicles v
+            JOIN vehicle_listings vl ON vl.vehicle_id = v.id
+            WHERE v.category = 'bike' AND vl.listing_state = 'approved'
+            ORDER BY v.make ASC, v.state ASC, v.city ASC
+            """
+        ).fetchall()
+        makes_set: set[str] = set()
+        states_set: set[str] = set()
+        cities_set: set[str] = set()
+        cities_by_state: dict[str, set[str]] = {}
+        for r in rows:
+            make = (r["make"] or "").strip()
+            city = (r["city"] or "").strip()
+            state = (r["state"] or "").strip()
+            if make:
+                makes_set.add(make)
+            if state:
+                states_set.add(state)
+                cities_by_state.setdefault(state, set())
+            if city:
+                cities_set.add(city)
+                if state:
+                    cities_by_state.setdefault(state, set()).add(city)
+        payload = {
+            "makes": sorted(makes_set, key=str.lower),
+            "states": sorted(states_set, key=str.lower),
+            "cities": sorted(cities_set, key=str.lower),
+            "cities_by_state": {k: sorted(v, key=str.lower) for k, v in sorted(cities_by_state.items(), key=lambda kv: kv[0].lower())},
+        }
+        return cache_set(cache_key, payload, ttl_seconds=60.0)
+    finally:
+        conn.close()
+
+
 @bikes_router.get("/brands")
 def list_bike_brands(settings: Settings = Depends(get_settings)):
-    if supabase_rest.is_rest_fallback_enabled(settings):
-        return supabase_rest.list_bike_brands(settings)
     conn = get_connection(settings.database_path)
     try:
         rows = conn.execute(
@@ -45,8 +89,6 @@ def list_bike_models(
     q: Optional[str] = None,
     settings: Settings = Depends(get_settings),
 ):
-    if supabase_rest.is_rest_fallback_enabled(settings):
-        return supabase_rest.list_bike_models(settings, brand=brand, q=q)
     conn = get_connection(settings.database_path)
     try:
         clauses = ["v.category = 'bike'", "vl.listing_state = 'approved'"]
@@ -90,8 +132,33 @@ def list_bike_models(
         conn.close()
 
 
+@bikes_router.get("/options")
+def list_bike_compare_options(settings: Settings = Depends(get_settings)):
+    """Lightweight motorcycle options for Compare dropdowns without fetching full enriched payloads."""
+    cache_key = f"{db_cache_scope(settings.database_path)}:bikes:options"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
+    conn = get_connection(settings.database_path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT vl.id, vl.asking_price, v.year, v.make, v.model
+            FROM vehicle_listings vl
+            JOIN vehicles v ON v.id = vl.vehicle_id
+            WHERE v.category = 'bike' AND vl.listing_state = 'approved'
+            ORDER BY vl.featured DESC, vl.created_at DESC
+            """
+        ).fetchall()
+        payload = {"items": [dict(r) for r in rows]}
+        return cache_set(cache_key, payload, ttl_seconds=60.0)
+    finally:
+        conn.close()
+
+
 @router.get("")
 def browse_listings(
+    ids: Optional[str] = None,
     category: Optional[str] = None,
     make: Optional[str] = None,
     model: Optional[str] = None,
@@ -110,7 +177,13 @@ def browse_listings(
     page_size: int = Query(12, ge=1, le=100),
     settings: Settings = Depends(get_settings),
 ):
+    parsed_ids = None
+    if ids:
+        parsed_ids = tuple(
+            int(x.strip()) for x in ids.split(",") if x.strip().isdigit() and int(x.strip()) > 0
+        )
     filters = {
+        "ids": parsed_ids,
         "category": category,
         "make": make,
         "model": model,
@@ -128,11 +201,14 @@ def browse_listings(
         "page": page,
         "page_size": page_size,
     }
-    if supabase_rest.is_rest_fallback_enabled(settings):
-        return supabase_rest.search_listings(settings, filters)
+    cache_key = f"{db_cache_scope(settings.database_path)}:listings:{tuple(sorted(filters.items()))}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
     conn = get_connection(settings.database_path)
     try:
-        return search_listings(conn, filters)
+        result = search_listings(conn, filters)
+        return cache_set(cache_key, result, ttl_seconds=60.0)
     finally:
         conn.close()
 
@@ -155,11 +231,18 @@ def listing_detail(
     user: Optional[dict] = Depends(get_current_user_optional),
     settings: Settings = Depends(get_settings),
 ):
-    if supabase_rest.is_rest_fallback_enabled(settings):
-        listing = supabase_rest.get_listing_detail(settings, listing_id)
-        if not listing:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Listing not found.")
-        return {"listing": listing}
+    if user is None:
+        cache_key = f"{db_cache_scope(settings.database_path)}:listings:detail:{listing_id}"
+        cached = cache_get(cache_key)
+        if cached is not None:
+            return cached
+        conn = get_connection(settings.database_path)
+        try:
+            payload = {"listing": get_listing_detail(conn, listing_id, None)}
+            return cache_set(cache_key, payload, ttl_seconds=60.0)
+        finally:
+            conn.close()
+
     conn = get_connection(settings.database_path)
     try:
         return {"listing": get_listing_detail(conn, listing_id, user)}
@@ -175,6 +258,9 @@ def submit_listing(
 ):
     with db_transaction(settings.database_path) as conn:
         listing = create_listing(conn, payload.model_dump(), user)
+    scope = db_cache_scope(settings.database_path)
+    cache_invalidate_prefix(f"{scope}:listings:")
+    cache_invalidate_prefix(f"{scope}:bikes:")
     return {"listing": listing}
 
 
@@ -195,4 +281,8 @@ def update_listing_state(
             featured=payload.featured,
             review_notes=payload.review_notes,
         )
+    scope = db_cache_scope(settings.database_path)
+    cache_invalidate_prefix(f"{scope}:listings:")
+    cache_invalidate_prefix(f"{scope}:bikes:")
+    cache_invalidate_prefix(f"{scope}:pubfile:")
     return {"listing": listing}

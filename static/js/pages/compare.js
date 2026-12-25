@@ -74,10 +74,11 @@ export async function renderBikeCompare(container) {
 
   const root = document.getElementById("compare-root");
   let allBikes = [];
+  let detailedById = new Map();
   let diffOnly = false;
 
   try {
-    const res = await apiRequest("/api/listings?category=bike&page_size=60");
+    const res = await apiRequest("/api/bikes/options");
     allBikes = res.items || [];
   } catch (err) {
     root.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
@@ -93,24 +94,43 @@ export async function renderBikeCompare(container) {
     return;
   }
 
-  // Only pre-select motorcycles when explicitly passed via ?ids=.
-  // Otherwise open cleanly with no default motorcycles selected.
+  // Parse ?ids=8,11 from URL if explicitly provided; otherwise keep existing user selection (empty by default)
   const qs = new URLSearchParams(window.location.search);
   const qsIds = (qs.get("ids") || "")
     .split(",")
     .map((x) => Number(x.trim()))
-    .filter((id) => allBikes.some((b) => b.id === id));
+    .filter((id, idx, arr) => id && arr.indexOf(id) === idx && allBikes.some((b) => b.id === id));
 
   if (qsIds.length) {
     setCompareIds(qsIds);
   } else {
-    setCompareIds([]);
+    const stored = getCompareIds().filter((id, idx, arr) => arr.indexOf(id) === idx && allBikes.some((b) => b.id === id));
+    if (stored.length !== getCompareIds().length) {
+      setCompareIds(stored);
+    }
   }
 
-  const renderCompareMatrix = () => {
-    const selectedIds = getCompareIds().filter((id) => allBikes.some((b) => b.id === id));
+  const renderCompareMatrix = async () => {
+    const selectedIds = getCompareIds().filter((id) => allBikes.some((b) => b.id === id)).slice(0, 3);
     const slotIds = [selectedIds[0] || "", selectedIds[1] || "", selectedIds[2] || ""];
-    const comparedBikes = selectedIds.map((id) => allBikes.find((b) => b.id === id)).filter(Boolean);
+    const missingIds = selectedIds.length >= 2 ? selectedIds.filter((id) => !detailedById.has(id)) : [];
+    if (missingIds.length) {
+      try {
+        const res = await apiRequest(`/api/listings?ids=${missingIds.join(",")}&page_size=${missingIds.length}`);
+        for (const item of res.items || []) {
+          detailedById.set(item.id, item);
+        }
+      } catch (err) {
+        root.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+        return;
+      }
+    }
+    const comparedBikes = selectedIds.length >= 2
+      ? selectedIds.map((id) => detailedById.get(id)).filter(Boolean)
+      : selectedIds.map((id) => {
+          const opt = allBikes.find((b) => b.id === id);
+          return opt ? { id: opt.id, asking_price: opt.asking_price, vehicle: { year: opt.year, make: opt.make, model: opt.model, odometer_km: 0 }, gallery: [] } : null;
+        }).filter(Boolean);
 
     const priceVals = comparedBikes.map((b) => Number(b.asking_price));
     const kmVals = comparedBikes.map((b) => Number(b.vehicle.odometer_km));
@@ -129,7 +149,7 @@ export async function renderBikeCompare(container) {
 
     const currentYear = new Date().getFullYear();
 
-    const specRows = [
+    const specRows = comparedBikes.length < 2 ? [] : [
       {
         label: "Asking Price",
         values: comparedBikes.map((b) => {
@@ -213,7 +233,7 @@ export async function renderBikeCompare(container) {
       {
         label: "Document Review",
         values: comparedBikes.map((b) =>
-          renderBadge(b.document_review_state.replaceAll("_", " "), b.document_review_state === "reviewed" ? "success" : "warn", "•")
+          renderBadge(String(b.document_review_state || "pending").replaceAll("_", " "), b.document_review_state === "reviewed" ? "success" : "warn", "•")
         ),
         raw: comparedBikes.map((b) => b.document_review_state),
       },
@@ -246,52 +266,55 @@ export async function renderBikeCompare(container) {
       <div class="card section-block">
         <div class="flex-between" style="margin-bottom:14px;">
           <div>
-            <h2 class="h3">Select Up to 3 Motorcycles</h2>
-            <p class="small-text muted" style="margin:0;">Pick any approved bikes below or click <strong>+ Compare</strong> on any listing card.</p>
+            <h2 class="h3">Select Two Motorcycles to Compare</h2>
+            <p class="small-text muted" style="margin:0;">Select two motorcycles to compare (up to 3 supported), or click <strong>+ Compare</strong> on any listing card.</p>
           </div>
+          ${comparedBikes.length >= 2 ? `
           <label class="flex-row small-text" style="cursor:pointer;">
             <input type="checkbox" id="cmp-diff-toggle" ${diffOnly ? "checked" : ""} style="width:auto;" />
             <span>Highlight Differences Only</span>
-          </label>
+          </label>` : ""}
         </div>
 
         <div class="compare-slot-bar">
           ${[0, 1, 2]
-            .map(
-              (slotIdx) => {
-                const currentVal = Number(slotIds[slotIdx]) || 0;
-                const takenByOther = new Set(
-                  slotIds.map((v, i) => (i === slotIdx ? 0 : Number(v))).filter((v) => v > 0)
-                );
-                return `
+            .map((slotIdx) => {
+              const currentId = Number(slotIds[slotIdx]) || 0;
+              const otherSelected = new Set(
+                slotIds
+                  .map((id, i) => (i !== slotIdx ? Number(id) : 0))
+                  .filter(Boolean)
+              );
+              return `
             <div class="field">
               <div class="flex-between" style="margin-bottom:4px;">
-                <label for="cmp-slot-${slotIdx}" style="margin:0;">Motorcycle Slot ${slotIdx + 1}${slotIdx === 2 ? " (Optional)" : ""}</label>
-                ${currentVal ? `<button type="button" class="btn btn-ghost btn-sm cmp-slot-clear" data-slot="${slotIdx}" style="padding:2px 6px;font-size:11px;">Clear</button>` : ""}
+                <label for="cmp-slot-${slotIdx}" style="margin:0;">Motorcycle ${slotIdx + 1}${slotIdx === 2 ? " (Optional)" : ""}</label>
+                ${currentId ? `<button type="button" class="btn btn-ghost btn-sm cmp-slot-clear-btn" data-slot="${slotIdx}" style="padding:2px 8px;font-size:11px;">Clear</button>` : ""}
               </div>
               <select id="cmp-slot-${slotIdx}" class="cmp-slot-select" data-slot="${slotIdx}">
-                <option value="">— Select motorcycle —</option>
+                <option value="">— Select a motorcycle —</option>
                 ${allBikes
-                  .map(
-                    (b) => `
-                  <option value="${b.id}" ${currentVal === b.id ? "selected" : ""} ${takenByOther.has(b.id) ? "disabled" : ""}>
-                    ${esc(b.vehicle.year)} ${esc(b.vehicle.make)} ${esc(b.vehicle.model)} (${formatINR(b.asking_price)})${takenByOther.has(b.id) ? " — already selected" : ""}
-                  </option>`
-                  )
+                  .map((b) => {
+                    const isSelectedHere = currentId === b.id;
+                    const isSelectedElsewhere = otherSelected.has(b.id);
+                    return `
+                  <option value="${b.id}" ${isSelectedHere ? "selected" : ""} ${isSelectedElsewhere ? "disabled" : ""}>
+                    ${esc(b.year ?? b.vehicle?.year)} ${esc(b.make ?? b.vehicle?.make)} ${esc(b.model ?? b.vehicle?.model)} (${formatINR(b.asking_price)})${isSelectedElsewhere ? " — Already selected" : ""}
+                  </option>`;
+                  })
                   .join("")}
               </select>
             </div>`;
-              }
-            )
+            })
             .join("")}
         </div>
       </div>
 
       ${comparedBikes.length < 2 ? renderEmptyState(
-        comparedBikes.length === 0 ? "Select two motorcycles to compare." : "Select one more motorcycle to compare.",
+        comparedBikes.length === 0 ? "Select two motorcycles to compare" : "Select one more motorcycle to compare",
         comparedBikes.length === 0
-          ? "Choose two different motorcycles from the dropdowns above to view their side-by-side specification comparison."
-          : "Pick a second motorcycle in another slot to display the full comparison matrix."
+          ? "Choose Motorcycle 1 and Motorcycle 2 from the dropdowns above to view the side-by-side specification comparison."
+          : `${esc(comparedBikes[0].vehicle.year)} ${esc(comparedBikes[0].vehicle.make)} ${esc(comparedBikes[0].vehicle.model)} is selected. Pick a second motorcycle above to start comparing.`
       ) : `
         <div class="compare-matrix-wrap section-block">
           <table class="compare-table">
@@ -302,7 +325,7 @@ export async function renderBikeCompare(container) {
                   .map((b) => {
                     const v = b.vehicle;
                     const thumb = b.gallery?.[0]?.url
-                      ? `<img src="${esc(b.gallery[0].url)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" loading="lazy" decoding="async" />`
+                      ? `<img src="${esc(b.gallery[0].url)}" alt="${esc(v.year + ' ' + v.make + ' ' + v.model)}" />`
                       : vehiclePlaceholderSvg();
                     return `
                       <th class="compare-bike-head">
@@ -356,10 +379,10 @@ export async function renderBikeCompare(container) {
       });
     });
 
-    root.querySelectorAll(".cmp-slot-clear").forEach((btn) => {
+    root.querySelectorAll(".cmp-slot-clear-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const idx = Number(btn.dataset.slot);
-        const sel = root.querySelector(`.cmp-slot-select[data-slot="${idx}"]`);
+        const slotIdx = Number(btn.dataset.slot);
+        const sel = document.getElementById(`cmp-slot-${slotIdx}`);
         if (sel) sel.value = "";
         const next = [];
         root.querySelectorAll(".cmp-slot-select").forEach((s) => {

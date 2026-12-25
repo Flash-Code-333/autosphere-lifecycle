@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { apiRequest, hasRole, refreshSession, state } from "../js/api.js";
 import {
@@ -6,22 +6,6 @@ import {
   formatINR,
   getCompareIds,
 } from "../js/components.js";
-import { renderAccount } from "../js/pages/account.js";
-import { renderReverseAuction } from "../js/pages/auction.js";
-import { renderBikeCompare } from "../js/pages/compare.js";
-import {
-  renderAdminDashboard,
-  renderInspectorDashboard,
-  renderPartsSellerDashboard,
-  renderSellerDashboard,
-} from "../js/pages/dashboards.js";
-import { renderGarage, renderSharedGarageSummary } from "../js/pages/garage.js";
-import { renderHome } from "../js/pages/home.js";
-import { renderInspections } from "../js/pages/inspections.js";
-import { renderListingDetail, renderMarketplace } from "../js/pages/marketplace.js";
-import { renderMessages } from "../js/pages/messages.js";
-import { renderPartsFinder } from "../js/pages/parts.js";
-import { renderVehicleWant } from "../js/pages/vehicle_want.js";
 import "../css/tokens.css";
 import "../css/base.css";
 import "../css/components.css";
@@ -29,9 +13,10 @@ import "../css/pages.css";
 import "../css/react-theme.css";
 import "./components/BorderGlow.css";
 import { attachBorderGlowToElement } from "./components/BorderGlow.jsx";
-import { ChatAssistant } from "./components/ChatAssistant.jsx";
 import { HexagonPattern } from "./components/HexagonPattern.jsx";
 import { unmountReactIn } from "./mount.js";
+
+const GroqChatbot = lazy(() => import("./components/GroqChatbot.jsx"));
 
 const primaryNavigation = [
   { href: "/", label: "Home" },
@@ -45,27 +30,82 @@ const primaryNavigation = [
   { href: "/messages", label: "Messages" },
 ];
 
-function routeTo(container, path, onAccountUpdate) {
-  if (path === "/" || path === "") return renderHome(container);
-  if (path === "/bikes") return renderMarketplace(container, "bike");
-  if (path === "/compare") return renderBikeCompare(container);
+function isAuthDependentPath(path) {
+  return (
+    path === "/account" ||
+    path === "/garage" ||
+    path === "/inspections" ||
+    path === "/reverse-auction" ||
+    path === "/messages" ||
+    path.startsWith("/dashboard/")
+  );
+}
+
+async function routeTo(container, path, onAccountUpdate) {
+  if (path === "/" || path === "") {
+    const { renderHome } = await import("../js/pages/home.js");
+    return renderHome(container);
+  }
+  if (path === "/bikes") {
+    const { renderMarketplace } = await import("../js/pages/marketplace.js");
+    return renderMarketplace(container, "bike");
+  }
+  if (path === "/compare") {
+    const { renderBikeCompare } = await import("../js/pages/compare.js");
+    return renderBikeCompare(container);
+  }
   if (/^\/listings\/\d+$/.test(path)) {
+    const { renderListingDetail } = await import("../js/pages/marketplace.js");
     return renderListingDetail(container, path.split("/")[2]);
   }
-  if (path === "/vehicle-want") return renderVehicleWant(container);
-  if (path === "/inspections") return renderInspections(container);
-  if (path === "/garage") return renderGarage(container);
+  if (path === "/vehicle-want") {
+    const { renderVehicleWant } = await import("../js/pages/vehicle_want.js");
+    return renderVehicleWant(container);
+  }
+  if (path === "/inspections") {
+    const { renderInspections } = await import("../js/pages/inspections.js");
+    return renderInspections(container);
+  }
+  if (path === "/garage") {
+    const { renderGarage } = await import("../js/pages/garage.js");
+    return renderGarage(container);
+  }
   if (path.startsWith("/garage/shared/")) {
+    const { renderSharedGarageSummary } = await import("../js/pages/garage.js");
     return renderSharedGarageSummary(container, path.replace("/garage/shared/", ""));
   }
-  if (path === "/parts") return renderPartsFinder(container);
-  if (path === "/reverse-auction") return renderReverseAuction(container);
-  if (path === "/messages") return renderMessages(container);
-  if (path === "/account") return renderAccount(container, onAccountUpdate);
-  if (path === "/dashboard/seller") return renderSellerDashboard(container);
-  if (path === "/dashboard/parts-seller") return renderPartsSellerDashboard(container);
-  if (path === "/dashboard/inspector") return renderInspectorDashboard(container);
-  if (path === "/dashboard/admin") return renderAdminDashboard(container);
+  if (path === "/parts") {
+    const { renderPartsFinder } = await import("../js/pages/parts.js");
+    return renderPartsFinder(container);
+  }
+  if (path === "/reverse-auction") {
+    const { renderReverseAuction } = await import("../js/pages/auction.js");
+    return renderReverseAuction(container);
+  }
+  if (path === "/messages") {
+    const { renderMessages } = await import("../js/pages/messages.js");
+    return renderMessages(container);
+  }
+  if (path === "/account") {
+    const { renderAccount } = await import("../js/pages/account.js");
+    return renderAccount(container, onAccountUpdate);
+  }
+  if (path === "/dashboard/seller") {
+    const { renderSellerDashboard } = await import("../js/pages/dashboards.js");
+    return renderSellerDashboard(container);
+  }
+  if (path === "/dashboard/parts-seller") {
+    const { renderPartsSellerDashboard } = await import("../js/pages/dashboards.js");
+    return renderPartsSellerDashboard(container);
+  }
+  if (path === "/dashboard/inspector") {
+    const { renderInspectorDashboard } = await import("../js/pages/dashboards.js");
+    return renderInspectorDashboard(container);
+  }
+  if (path === "/dashboard/admin") {
+    const { renderAdminDashboard } = await import("../js/pages/dashboards.js");
+    return renderAdminDashboard(container);
+  }
 
   container.innerHTML = `
     <div class="state-box">
@@ -254,17 +294,16 @@ function isNavActive(href, path, isHome) {
 
 function getRoleLinks() {
   const links = [];
-  const isAdmin = hasRole("admin");
-  if (!isAdmin && hasRole("individual_seller", "dealer")) {
+  if (hasRole("individual_seller", "dealer")) {
     links.push(["/dashboard/seller", "Seller Workspace"]);
   }
-  if (!isAdmin && hasRole("parts_seller")) {
+  if (hasRole("parts_seller")) {
     links.push(["/dashboard/parts-seller", "Parts Seller Workspace"]);
   }
   if (hasRole("inspector", "garage_partner", "admin")) {
     links.push(["/dashboard/inspector", "Inspector / Partner"]);
   }
-  if (isAdmin) links.push(["/dashboard/admin", "Admin Dashboard"]);
+  if (hasRole("admin")) links.push(["/dashboard/admin", "Admin Dashboard"]);
   return links;
 }
 
@@ -426,8 +465,15 @@ function App() {
     };
   }, [sessionReady]);
 
+  const renderedAuthKeyRef = useRef(null);
+
   useEffect(() => {
-    if (!sessionReady || !mainRef.current) return;
+    if (!mainRef.current) return;
+    if (!sessionReady && isAuthDependentPath(path)) return;
+    const renderKey = `${location}|${navTick}|${isAuthDependentPath(path) ? sessionReady : "pub"}`;
+    if (renderedAuthKeyRef.current === renderKey) return;
+    renderedAuthKeyRef.current = renderKey;
+
     const main = mainRef.current;
     unmountReactIn(main);
     main.innerHTML = `<div class="state-box" style="margin:32px auto;max-width:520px;"><div class="spinner" aria-hidden="true"></div><p>Loading platform workspace...</p></div>`;
@@ -589,7 +635,7 @@ function App() {
         className={`${isHome ? "is-home " : ""}container main-shell${hasRoles ? " has-role-bar" : ""}`}
         tabIndex="-1"
       >
-        {!sessionReady && (
+        {!sessionReady && isAuthDependentPath(path) && (
           <div className="state-box" style={{ margin: "40px auto", maxWidth: 520 }}>
             <div className="spinner" aria-hidden="true" />
             <p>Loading platform workspace...</p>
@@ -665,9 +711,10 @@ function App() {
         </div>
       </footer>
 
-      <ChatAssistant />
-
       <div id="toast-region" className="toast-region" aria-live="polite" aria-atomic="true" />
+      <Suspense fallback={null}>
+        <GroqChatbot user={state.user} />
+      </Suspense>
       <div
         id="modal-root"
         className="modal-backdrop hidden"

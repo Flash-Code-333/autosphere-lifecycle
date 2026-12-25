@@ -44,33 +44,25 @@ def _normalize_database_url(raw: str) -> Optional[str]:
     return val
 
 
-def _is_vercel() -> bool:
-    return bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
-
-
 def _resolve_secret_key(app_env: str, db_path: Path) -> str:
     env_secret = os.environ.get("APP_SECRET_KEY", "").strip()
     if env_secret and env_secret != PLACEHOLDER_SECRET and len(env_secret) >= 24:
         return env_secret
     if app_env != "development":
         raise RuntimeError("APP_SECRET_KEY must be set to a strong secret when APP_ENV != development.")
-    secret_dir = Path("/tmp/autosphere") if _is_vercel() else db_path.parent
-    secret_file = secret_dir / ".dev_secret"
+    secret_file = db_path.parent / ".dev_secret"
+    secret_file.parent.mkdir(parents=True, exist_ok=True)
+    if secret_file.is_file():
+        saved = secret_file.read_text(encoding="utf-8").strip()
+        if len(saved) >= 24:
+            return saved
+    generated = secrets.token_urlsafe(48)
+    secret_file.write_text(generated, encoding="utf-8")
     try:
-        secret_file.parent.mkdir(parents=True, exist_ok=True)
-        if secret_file.is_file():
-            saved = secret_file.read_text(encoding="utf-8").strip()
-            if len(saved) >= 24:
-                return saved
-        generated = secrets.token_urlsafe(48)
-        secret_file.write_text(generated, encoding="utf-8")
-        try:
-            os.chmod(secret_file, 0o600)
-        except OSError:
-            pass
-        return generated
+        os.chmod(secret_file, 0o600)
     except OSError:
-        return secrets.token_urlsafe(48)
+        pass
+    return generated
 
 
 def _parse_csv(raw: str) -> tuple[str, ...]:
@@ -101,9 +93,11 @@ class Settings:
     supabase_project_ref: Optional[str] = None
     supabase_publishable_key: Optional[str] = None
     supabase_anon_key: Optional[str] = None
-    groq_api_key: Optional[str] = None
-    groq_model: str = "llama-3.3-70b-versatile"
     cors_origins: tuple[str, ...] = field(default_factory=tuple)
+    groq_api_key: Optional[str] = None
+    groq_model: str = "openai/gpt-oss-20b"
+    groq_max_tokens: int = 1024
+    groq_rate_limit_per_min: int = 20
 
     @property
     def is_postgres(self) -> bool:
@@ -112,15 +106,10 @@ class Settings:
 
 def load_settings(database_path_override: Optional[Path] = None, upload_dir_override: Optional[Path] = None) -> Settings:
     app_env = os.environ.get("APP_ENV", "development").strip().lower() or "development"
-    default_db = "/tmp/autosphere.db" if _is_vercel() else "data/autosphere.db"
-    default_uploads = "/tmp/uploads" if _is_vercel() else "data/uploads"
-    db_path = database_path_override or _resolve_path(os.environ.get("DATABASE_PATH", ""), default_db)
-    upload_dir = upload_dir_override or _resolve_path(os.environ.get("UPLOAD_DIR", ""), default_uploads)
-    try:
-        db_path.parent.mkdir(parents=True, exist_ok=True)
-        upload_dir.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        pass
+    db_path = database_path_override or _resolve_path(os.environ.get("DATABASE_PATH", ""), "data/autosphere.db")
+    upload_dir = upload_dir_override or _resolve_path(os.environ.get("UPLOAD_DIR", ""), "data/uploads")
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    upload_dir.mkdir(parents=True, exist_ok=True)
 
     # Keep isolated test environments strictly on their temp SQLite database unless explicitly overridden.
     database_url = None if database_path_override is not None else _normalize_database_url(os.environ.get("DATABASE_URL", ""))
@@ -151,7 +140,9 @@ def load_settings(database_path_override: Optional[Path] = None, upload_dir_over
         supabase_project_ref=os.environ.get("SUPABASE_PROJECT_REF", "").strip() or None,
         supabase_publishable_key=os.environ.get("SUPABASE_PUBLISHABLE_KEY", "").strip() or None,
         supabase_anon_key=os.environ.get("SUPABASE_ANON_KEY", "").strip() or None,
-        groq_api_key=os.environ.get("GROQ_API_KEY", "").strip() or None,
-        groq_model=os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile").strip() or "llama-3.3-70b-versatile",
         cors_origins=_parse_csv(os.environ.get("CORS_ORIGINS", "")),
+        groq_api_key=os.environ.get("GROQ_API_KEY", "").strip() or None,
+        groq_model=os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b").strip() or "openai/gpt-oss-20b",
+        groq_max_tokens=int(os.environ.get("GROQ_MAX_TOKENS", "1024")),
+        groq_rate_limit_per_min=int(os.environ.get("GROQ_RATE_LIMIT_PER_MIN", "20")),
     )

@@ -12,6 +12,7 @@ from fastapi import Depends, HTTPException, Request, status
 
 from app.config import Settings
 from app.db import get_connection
+from app.services.cache import cache_get, cache_set, db_cache_scope
 
 SESSION_COOKIE_NAME = "autosphere_session"
 
@@ -135,12 +136,16 @@ def get_current_user_optional(request: Request, settings: Settings = Depends(get
     user_id = decode_session_token(token, settings)
     if not user_id:
         return None
+    cache_key = f"{db_cache_scope(settings.database_path)}:auth_user:{user_id}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
     conn = get_connection(settings.database_path)
     try:
         user = fetch_user_with_roles(conn, user_id)
         if not user or not user["is_active"]:
             return None
-        return user
+        return cache_set(cache_key, user, ttl_seconds=15.0)
     finally:
         conn.close()
 

@@ -1,246 +1,137 @@
-.ghost-complete {
+.ai-chat-input {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-  border-radius: var(--radius-lg, 12px);
-  background: var(--bg-elevated, #17171c);
-  color: var(--text, #f5f5f7);
-  overflow: hidden;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  border-radius: 16px;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.14));
+  background: var(--surface, #1f2227);
+  padding: 10px 12px 8px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.ghost-complete:focus-within {
+.ai-chat-input:focus-within {
   border-color: var(--accent, #ff5a00);
-  box-shadow: 0 0 0 2px rgba(255, 90, 0, 0.18);
+  box-shadow: 0 0 0 2px rgba(255, 90, 0, 0.16), 0 8px 28px rgba(0, 0, 0, 0.4);
 }
 
-.ghost-complete__bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
-  background: rgba(255, 255, 255, 0.02);
-  font-size: 12px;
-  color: var(--muted, #a1a1aa);
-}
-
-.ghost-complete__recipient {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ghost-complete__recipient strong {
-  color: var(--text, #f5f5f7);
-  font-weight: 600;
-}
-
-.ghost-complete__ctx {
-  font-size: 11px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(255, 90, 0, 0.14);
-  color: #ffb088;
-  flex-shrink: 0;
-}
-
-.ghost-complete__stage {
-  position: relative;
-  min-height: 92px;
-  padding: 12px;
-}
-
-.ghost-complete__mirror,
-.ghost-complete__textarea {
+.ai-chat-input__textarea {
   width: 100%;
-  min-height: 68px;
-  margin: 0;
-  padding: 0;
+  min-height: 44px;
+  max-height: 180px;
+  resize: none;
   border: 0;
+  outline: none;
   background: transparent;
+  color: var(--ink, #ebedf2);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 14.5px;
   line-height: 1.5;
-  letter-spacing: inherit;
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  overflow-wrap: break-word;
+  padding: 2px 4px;
   box-sizing: border-box;
 }
 
-.ghost-complete__mirror {
-  position: absolute;
-  inset: 12px;
-  width: calc(100% - 24px);
-  pointer-events: none;
-  color: transparent;
-  overflow: hidden;
-  user-select: none;
+.ai-chat-input__textarea::placeholder {
+  color: var(--muted, #969fae);
 }
 
-.ghost-complete__typed {
-  color: transparent;
-}
-
-.ghost-complete__ghost {
-  color: rgba(255, 255, 255, 0.36);
-}
-
-.ghost-complete__textarea {
-  position: relative;
-  z-index: 1;
-  resize: vertical;
-  color: var(--text, #f5f5f7);
-  outline: none;
-  caret-color: var(--accent, #ff5a00);
-}
-
-.ghost-complete__textarea::placeholder {
-  color: var(--muted, #8e8e98);
-}
-
-.ghost-complete__textarea:disabled {
-  opacity: 0.65;
+.ai-chat-input__textarea:disabled {
+  opacity: 0.6;
   cursor: not-allowed;
 }
 
-.ghost-complete__suggestion-bar {
+.ai-chat-input__footer {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 7px 12px;
-  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
-  background: rgba(255, 90, 0, 0.05);
-  font-size: 12px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-.ghost-complete__hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted, #a1a1aa);
-}
-
-.ghost-complete__hint kbd {
-  padding: 1px 5px;
-  border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.06);
-  font-size: 11px;
-  color: var(--text, #f5f5f7);
-}
-
-.ghost-complete__chip-actions {
+.ai-chat-input__left {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  min-width: 0;
 }
 
-.ghost-complete__chip {
+.ai-chat-input__icon-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text, #f5f5f7);
-  font-size: 11.5px;
+  gap: 5px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink-muted, #adb4c2);
+  font-size: 12px;
   cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
 }
 
-.ghost-complete__chip:hover:not(:disabled) {
+.ai-chat-input__icon-btn:hover:not(:disabled) {
   border-color: var(--accent, #ff5a00);
-  background: rgba(255, 90, 0, 0.14);
+  color: var(--white, #ffffff);
+  background: rgba(255, 90, 0, 0.1);
 }
 
-.ghost-complete__chip:disabled {
+.ai-chat-input__icon-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.ghost-complete__footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 12px;
-  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
-  background: rgba(0, 0, 0, 0.16);
-}
-
-.ghost-complete__attach {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1 1 180px;
-}
-
-.ghost-complete__file-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text, #f5f5f7);
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.ghost-complete__file-btn:hover {
-  border-color: var(--accent, #ff5a00);
-}
-
-.ghost-complete__file-name {
-  font-size: 12px;
-  color: var(--muted, #a1a1aa);
+.ai-chat-input__file {
+  max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 12px;
+  color: var(--accent-text, #ff7e38);
 }
 
-.ghost-complete__send-group {
+.ai-chat-input__right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   margin-left: auto;
 }
 
-.ghost-complete__shortcut {
-  font-size: 11px;
-  color: var(--muted, #8e8e98);
+.ai-chat-input__hint {
+  font-size: 11.5px;
+  color: var(--ink-subtle, #969fae);
 }
 
-.ghost-complete__error {
-  padding: 8px 12px;
-  border-top: 1px solid rgba(239, 68, 68, 0.35);
-  background: rgba(239, 68, 68, 0.12);
-  color: #fecaca;
-  font-size: 12.5px;
+.ai-chat-input__send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--accent, #ff5a00);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.ai-chat-input__send:hover:not(:disabled) {
+  background: var(--accent-hover, #ff7124);
+}
+
+.ai-chat-input__send:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 @media (max-width: 640px) {
-  .ghost-complete__shortcut {
+  .ai-chat-input__hint {
     display: none;
-  }
-  .ghost-complete__footer {
-    padding: 8px 10px;
   }
 }

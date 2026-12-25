@@ -10,6 +10,7 @@ from app.config import Settings
 from app.db import db_transaction, get_connection, get_setting_float, utc_now_iso
 from app.security import get_current_user, get_settings
 from app.services.audit import create_notification, record_audit, record_status_change
+from app.services.cache import cache_get, cache_set, db_cache_scope
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
 
@@ -22,18 +23,37 @@ class OrderCancelRequest(BaseModel):
 
 @router.get("/settings/public")
 def public_fee_settings(settings: Settings = Depends(get_settings)):
+    cache_key = f"{db_cache_scope(settings.database_path)}:public_settings"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
+
     conn = get_connection(settings.database_path)
     try:
-        title_row = conn.execute("SELECT value FROM platform_settings WHERE key = 'platform_title'").fetchone()
-        return {
-            "platform_title": title_row["value"] if title_row else settings.app_name,
-            "inspection_fee_bike": get_setting_float(conn, "inspection_fee_bike", settings.default_inspection_fee_bike),
-            "parts_commission_rate": get_setting_float(conn, "parts_commission_rate", settings.default_parts_commission_rate),
-            "inspection_commission_rate": get_setting_float(conn, "inspection_commission_rate", settings.default_inspection_commission_rate),
+        rows = conn.execute(
+            """
+            SELECT key, value FROM platform_settings
+            WHERE key IN ('platform_title', 'inspection_fee_bike', 'parts_commission_rate', 'inspection_commission_rate')
+            """
+        ).fetchall()
+        vals = {r["key"]: r["value"] for r in rows}
+
+        def _float_or(key: str, default: float) -> float:
+            try:
+                return float(vals[key]) if key in vals else default
+            except (TypeError, ValueError):
+                return default
+
+        payload = {
+            "platform_title": vals.get("platform_title") or settings.app_name,
+            "inspection_fee_bike": _float_or("inspection_fee_bike", settings.default_inspection_fee_bike),
+            "parts_commission_rate": _float_or("parts_commission_rate", settings.default_parts_commission_rate),
+            "inspection_commission_rate": _float_or("inspection_commission_rate", settings.default_inspection_commission_rate),
             "prototype_disclaimer": (
                 "Academic ₹0-cost prototype: all orders, checkout states, commissions, and masked calls are simulated."
             ),
         }
+        return cache_set(cache_key, payload, ttl_seconds=60.0)
     finally:
         conn.close()
 

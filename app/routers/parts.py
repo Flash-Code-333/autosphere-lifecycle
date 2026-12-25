@@ -9,6 +9,7 @@ from app.config import Settings
 from app.db import db_transaction, get_connection, utc_now_iso
 from app.schemas import PartListingCreateRequest, PartOrderCreateRequest
 from app.security import get_current_user, get_current_user_optional, get_settings, require_roles
+from app.services.cache import cache_get, cache_set, db_cache_scope
 from app.services.intelligence import classify_part_image_assistive
 from app.services.parts import (
     create_part_listing,
@@ -38,35 +39,48 @@ def find_parts(
     user: Optional[dict] = Depends(get_current_user_optional),
     settings: Settings = Depends(get_settings),
 ):
+    filters = {
+        "garage_vehicle_id": garage_vehicle_id,
+        "vehicle_category": vehicle_category,
+        "make": make,
+        "model": model,
+        "year": year,
+        "variant": variant,
+        "engine_spec": engine_spec,
+        "system_zone": system_zone,
+        "condition": condition,
+        "oem_number": oem_number,
+        "q": q,
+    }
+    if garage_vehicle_id is None:
+        cache_key = f"{db_cache_scope(settings.database_path)}:parts:search:{tuple(sorted(filters.items()))}"
+        cached = cache_get(cache_key)
+        if cached is not None:
+            return cached
+        conn = get_connection(settings.database_path)
+        try:
+            res = search_parts(conn, filters, None)
+            return cache_set(cache_key, res, ttl_seconds=30.0)
+        finally:
+            conn.close()
+
     conn = get_connection(settings.database_path)
     try:
-        return search_parts(
-            conn,
-            {
-                "garage_vehicle_id": garage_vehicle_id,
-                "vehicle_category": vehicle_category,
-                "make": make,
-                "model": model,
-                "year": year,
-                "variant": variant,
-                "engine_spec": engine_spec,
-                "system_zone": system_zone,
-                "condition": condition,
-                "oem_number": oem_number,
-                "q": q,
-            },
-            user,
-        )
+        return search_parts(conn, filters, user)
     finally:
         conn.close()
 
 
 @router.get("/companies")
 def get_parts_companies(settings: Settings = Depends(get_settings)):
+    cache_key = f"{db_cache_scope(settings.database_path)}:parts:companies"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
     conn = get_connection(settings.database_path)
     try:
         companies = list_parts_companies(conn, active_only=True)
-        return {"companies": companies, "total": len(companies)}
+        return cache_set(cache_key, {"companies": companies, "total": len(companies)}, ttl_seconds=60.0)
     finally:
         conn.close()
 

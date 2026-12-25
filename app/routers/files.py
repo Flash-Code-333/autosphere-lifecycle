@@ -10,6 +10,7 @@ from app.adapters.storage import resolve_stored_path, save_validated_file
 from app.config import Settings
 from app.db import db_transaction, get_connection, utc_now_iso
 from app.security import get_current_user, get_current_user_optional, get_settings
+from app.services.cache import cache_get, cache_set, db_cache_scope
 
 router = APIRouter(prefix="/api/files", tags=["files"])
 
@@ -182,6 +183,22 @@ def get_file(
     user: Optional[dict] = Depends(get_current_user_optional),
     settings: Settings = Depends(get_settings),
 ):
+    scope = db_cache_scope(settings.database_path)
+    pub_cache_key = f"{scope}:pubfile:{file_id}"
+    cached_pub = cache_get(pub_cache_key)
+    if cached_pub is not None:
+        file_path = resolve_stored_path(settings.upload_dir, cached_pub["storage_name"])
+        return FileResponse(
+            path=str(file_path),
+            media_type=cached_pub["mime_type"],
+            filename=cached_pub["original_name"],
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+                "ETag": f'"file-{file_id}-{cached_pub["size_bytes"]}"',
+            },
+        )
+
     conn = get_connection(settings.database_path)
     try:
         row = conn.execute("SELECT * FROM uploaded_files WHERE id = ?", (file_id,)).fetchone()
@@ -190,17 +207,34 @@ def get_file(
         if not _can_access_file(conn, row, user):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied for this file.")
         file_path = resolve_stored_path(settings.upload_dir, row["storage_name"])
+        visibility = row["visibility"]
+        meta = {
+            "storage_name": row["storage_name"],
+            "mime_type": row["mime_type"],
+            "original_name": row["original_name"],
+            "size_bytes": row["size_bytes"],
+            "visibility": visibility,
+        }
+        if visibility in ("public_listing", "public_part"):
+            # Cache only if publicly accessible even without user auth
+            is_public_ok = visibility == "public_part" or _can_access_file(conn, row, None)
+            if is_public_ok:
+                cache_set(pub_cache_key, meta, ttl_seconds=300.0)
     finally:
         conn.close()
 
+    is_public = meta["visibility"] in ("public_listing", "public_part")
     cache_header = (
-        "public, max-age=60, must-revalidate"
-        if row["visibility"] in ("public_listing", "public_part")
-        else ("private, no-store" if row["visibility"] in ("private_doc", "garage_doc") else "private, max-age=300")
+        "public, max-age=86400, stale-while-revalidate=604800"
+        if is_public
+        else ("private, no-store" if meta["visibility"] in ("private_doc", "garage_doc") else "private, max-age=300")
     )
+    headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": cache_header}
+    if is_public:
+        headers["ETag"] = f'"file-{file_id}-{meta["size_bytes"]}"'
     return FileResponse(
         path=str(file_path),
-        media_type=row["mime_type"],
-        filename=row["original_name"],
-        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": cache_header},
+        media_type=meta["mime_type"],
+        filename=meta["original_name"],
+        headers=headers,
     )

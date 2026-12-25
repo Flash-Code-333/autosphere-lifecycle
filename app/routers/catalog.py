@@ -6,7 +6,6 @@ import json
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.adapters import supabase_rest
 from app.config import Settings
 from app.db import get_connection
 from app.security import get_settings
@@ -25,8 +24,6 @@ def _parse_json(raw: Optional[str], fallback):
 
 @router.get("/brands")
 def list_brands(settings: Settings = Depends(get_settings)):
-    if supabase_rest.is_rest_fallback_enabled(settings):
-        return supabase_rest.list_brands(settings)
     conn = get_connection(settings.database_path)
     try:
         rows = conn.execute(
@@ -52,8 +49,6 @@ def list_motorcycles(
     q: Optional[str] = None,
     settings: Settings = Depends(get_settings),
 ):
-    if supabase_rest.is_rest_fallback_enabled(settings):
-        return supabase_rest.list_motorcycles(settings, brand=brand, category=category, q=q)
     conn = get_connection(settings.database_path)
     try:
         clauses = ["1=1"]
@@ -93,11 +88,6 @@ def list_motorcycles(
 
 @router.get("/motorcycles/{model_id}")
 def get_motorcycle(model_id: int, settings: Settings = Depends(get_settings)):
-    if supabase_rest.is_rest_fallback_enabled(settings):
-        result = supabase_rest.get_motorcycle(settings, model_id)
-        if not result:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Motorcycle model not found.")
-        return result
     conn = get_connection(settings.database_path)
     try:
         row = conn.execute("SELECT * FROM motorcycle_models WHERE id = ?", (model_id,)).fetchone()
@@ -131,8 +121,6 @@ def get_motorcycle(model_id: int, settings: Settings = Depends(get_settings)):
 
 @router.get("/suppliers")
 def list_suppliers(settings: Settings = Depends(get_settings)):
-    if supabase_rest.is_rest_fallback_enabled(settings):
-        return supabase_rest.list_suppliers(settings)
     conn = get_connection(settings.database_path)
     try:
         rows = conn.execute(
@@ -157,8 +145,6 @@ def list_suppliers(settings: Settings = Depends(get_settings)):
 
 @router.get("/part-categories")
 def list_part_categories(settings: Settings = Depends(get_settings)):
-    if supabase_rest.is_rest_fallback_enabled(settings):
-        return supabase_rest.list_part_categories(settings)
     conn = get_connection(settings.database_path)
     try:
         rows = conn.execute(
@@ -254,14 +240,14 @@ def catalog_image_audit(settings: Settings = Depends(get_settings)):
             ).fetchall()
         ]
         return {
-            "brands_count": conn.execute("SELECT COUNT(*) FROM brands").fetchone()[0],
-            "motorcycle_models_count": conn.execute("SELECT COUNT(*) FROM motorcycle_models").fetchone()[0],
-            "verified_motorcycle_images": conn.execute("SELECT COUNT(*) FROM motorcycle_models WHERE image_status = 'verified' AND main_image IS NOT NULL").fetchone()[0],
+            "brands_count": conn.execute("SELECT COUNT(*) AS cnt FROM brands").fetchone()["cnt"],
+            "motorcycle_models_count": conn.execute("SELECT COUNT(*) AS cnt FROM motorcycle_models").fetchone()["cnt"],
+            "verified_motorcycle_images": conn.execute("SELECT COUNT(*) AS cnt FROM motorcycle_models WHERE image_status = 'verified' AND main_image IS NOT NULL").fetchone()["cnt"],
             "missing_motorcycle_images": missing_bikes,
-            "suppliers_count": conn.execute("SELECT COUNT(*) FROM suppliers").fetchone()[0],
-            "part_categories_count": conn.execute("SELECT COUNT(*) FROM part_categories").fetchone()[0],
-            "spare_parts_count": conn.execute("SELECT COUNT(*) FROM spare_parts").fetchone()[0],
-            "verified_part_images": conn.execute("SELECT COUNT(*) FROM spare_parts WHERE image_status = 'verified' AND image_path IS NOT NULL").fetchone()[0],
+            "suppliers_count": conn.execute("SELECT COUNT(*) AS cnt FROM suppliers").fetchone()["cnt"],
+            "part_categories_count": conn.execute("SELECT COUNT(*) AS cnt FROM part_categories").fetchone()["cnt"],
+            "spare_parts_count": conn.execute("SELECT COUNT(*) AS cnt FROM spare_parts").fetchone()["cnt"],
+            "verified_part_images": conn.execute("SELECT COUNT(*) AS cnt FROM spare_parts WHERE image_status = 'verified' AND image_path IS NOT NULL").fetchone()["cnt"],
             "missing_part_images": missing_parts,
         }
     finally:
